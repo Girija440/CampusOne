@@ -1,0 +1,222 @@
+@model AcademicCalendarViewModel
+
+@{
+    ViewData["Title"] = "Academic Calendar";
+    var isAdmin = User.IsInRole("Admin");
+    var categories = ViewBag.Categories as string[] ?? Array.Empty<string>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+
+    var firstDay = new DateTime(Model.Year, Model.Month, 1);
+    var daysInMonth = DateTime.DaysInMonth(Model.Year, Model.Month);
+    var startOffset = (int)firstDay.DayOfWeek; // 0 = Sunday
+    var gridStart = firstDay.AddDays(-startOffset);
+    var totalCells = ((startOffset + daysInMonth) + 6) / 7 * 7;
+
+    var prev = firstDay.AddMonths(-1);
+    var next = firstDay.AddMonths(1);
+
+    string ChipClass(string cat, bool active)
+    {
+        var cls = cat switch
+        {
+            "Holidays" => "cat-holiday",
+            "Examinations" => "cat-exam",
+            "Parent-Teacher Meetings" => "cat-ptm",
+            "Assignment Deadlines" => "cat-deadline",
+            _ => ""
+        };
+        return active ? cls : $"{cls} is-inactive";
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/calendar.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Academic Calendar</h1>
+            <p>View school holidays, examinations, parent-teacher meetings, assignment deadlines, and key academic dates.</p>
+        </div>
+        @if (isAdmin)
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                <span>Add Event</span>
+            </a>
+        }
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Index">
+            <input type="hidden" name="year" value="@Model.Year" />
+            <input type="hidden" name="month" value="@Model.Month" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="category">Category</label>
+                    <select id="category" name="category">
+                        <option value="">All Categories</option>
+                        @foreach (var cat in categories)
+                        {
+                            <option value="@cat" selected="@(string.Equals(Model.SelectedCategory, cat, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@cat</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="classId">Standard</label>
+                    <select id="classId" name="classId">
+                        <option value="">All Standards</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" selected="@(Model.SelectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Index" asp-route-year="@Model.Year" asp-route-month="@Model.Month" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">Filter Calendar</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="calendar-nav-bar">
+            <h2 class="calendar-month-title">@Model.MonthName</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a asp-action="Index" asp-route-year="@prev.Year" asp-route-month="@prev.Month" asp-route-category="@Model.SelectedCategory" asp-route-classId="@Model.SelectedClassId" class="btn btn-outline btn-sm">← @prev.ToString("MMM")</a>
+                <a asp-action="Index" asp-route-year="@DateTime.Today.Year" asp-route-month="@DateTime.Today.Month" asp-route-category="@Model.SelectedCategory" asp-route-classId="@Model.SelectedClassId" class="btn btn-secondary btn-sm">Today</a>
+                <a asp-action="Index" asp-route-year="@next.Year" asp-route-month="@next.Month" asp-route-category="@Model.SelectedCategory" asp-route-classId="@Model.SelectedClassId" class="btn btn-outline btn-sm">@next.ToString("MMM") →</a>
+            </div>
+        </div>
+
+        <div class="calendar-grid-scroll">
+            <table class="calendar-month-table">
+                <thead>
+                    <tr>
+                        <th>Sun</th>
+                        <th>Mon</th>
+                        <th>Tue</th>
+                        <th>Wed</th>
+                        <th>Thu</th>
+                        <th>Fri</th>
+                        <th>Sat</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int r = 0; r < totalCells / 7; r++)
+                    {
+                        <tr>
+                            @for (int c = 0; c < 7; c++)
+                            {
+                                var cellDate = gridStart.AddDays(r * 7 + c);
+                                var isOutside = cellDate.Month != Model.Month;
+                                var isToday = cellDate.Date == DateTime.Today;
+                                var dayEvents = Model.MonthItems
+                                    .Where(e => e.StartDate <= cellDate.Date && e.EndDate >= cellDate.Date)
+                                    .ToList();
+                                <td class="calendar-day-cell @(isOutside ? "is-outside" : "") @(isToday ? "is-today" : "")">
+                                    <span class="calendar-day-num">@cellDate.Day</span>
+                                    <div class="calendar-chip-stack">
+                                        @foreach (var ev in dayEvents.Take(3))
+                                        {
+                                            <a href="@(ev.SourceUrl ?? "#")"
+                                               class="calendar-chip @ChipClass(ev.Category, ev.IsActive)"
+                                               title="@ev.Title (@ev.Category)">@ev.Title</a>
+                                        }
+                                        @if (dayEvents.Count > 3)
+                                        {
+                                            <span class="text-muted" style="font-size:11px;">+@(dayEvents.Count - 3) more</span>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="calendar-legend">
+            <span class="calendar-chip cat-holiday">Holidays</span>
+            <span class="calendar-chip cat-exam">Examinations</span>
+            <span class="calendar-chip cat-ptm">PTM</span>
+            <span class="calendar-chip cat-deadline">Assignment Deadlines</span>
+            <span class="calendar-chip">School &amp; Academic Events</span>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Upcoming Events &amp; Milestones</h2>
+            <span class="role-pill">@Model.UpcomingItems.Count Upcoming</span>
+        </div>
+
+        @if (Model.UpcomingItems.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Dates</th>
+                            <th>Event</th>
+                            <th>Category</th>
+                            <th>Scope</th>
+                            <th>Location</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.UpcomingItems)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@item.StartDate.ToString("dd MMM yyyy")</strong>
+                                    @if (item.EndDate.Date > item.StartDate.Date)
+                                    {
+                                        <span>– @item.EndDate.ToString("dd MMM yyyy")</span>
+                                    }
+                                </td>
+                                <td>
+                                    <strong>@item.Title</strong>
+                                    @if (!item.IsActive)
+                                    {
+                                        <span class="status-badge badge-neutral" style="margin-left:6px;">Inactive</span>
+                                    }
+                                </td>
+                                <td><span class="role-pill">@item.Category</span></td>
+                                <td>@(item.ClassName ?? item.TargetRole)</td>
+                                <td>@(item.Location ?? "-")</td>
+                                <td class="table-actions">
+                                    @if (!string.IsNullOrWhiteSpace(item.SourceUrl))
+                                    {
+                                        <a href="@item.SourceUrl" class="btn btn-outline btn-sm">Details</a>
+                                    }
+                                    @if (isAdmin && item.EventId.HasValue)
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@item.EventId.Value" class="btn btn-outline btn-sm">Edit</a>
+                                        <form asp-action="Delete" method="post" onsubmit="return confirm('Delete this calendar event?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.EventId.Value" />
+                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/academic-pattern.webp" alt="No upcoming calendar events" />
+                <h3>No upcoming calendar events</h3>
+                <p>@(isAdmin ? "Click Add Event to schedule holidays, PTMs, and school activities." : "No upcoming events match your role or selected filter.")</p>
+            </div>
+        }
+    </div>
+</section>
+

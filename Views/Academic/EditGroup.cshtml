@@ -1,0 +1,70 @@
+@model CampusOne.Models.AcademicGroup
+
+@{
+    ViewData["Title"] = "Edit Stream / Group";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    var assignedIds = Model.GroupSubjects.Select(gs => gs.SubjectId).ToHashSet();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Stream / Group</h1>
+            <p>Update stream name, code, active status, and mapped subject combination.</p>
+        </div>
+        <a asp-action="Groups" class="btn btn-outline">Back to Streams</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="EditGroup" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="groupClassId">Standard</label>
+                    <select id="groupClassId" name="academicClassId" data-subject-checklist-class="editGroupSubjects" required>
+                        @foreach (var c in classes.Where(c => c.IsHigherSecondary || c.Id == Model.AcademicClassId))
+                        {
+                            <option value="@c.Id" selected="@(c.Id == Model.AcademicClassId ? "selected" : null)">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="groupName">Stream Name</label>
+                    <input id="groupName" name="name" type="text" value="@Model.Name" required />
+                </div>
+                <div class="form-group">
+                    <label for="groupCode">Stream Code</label>
+                    <input id="groupCode" name="code" type="text" value="@Model.Code" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+                    <label class="checkbox-inline" for="isActive">
+                        <input id="isActive" name="isActive" type="checkbox" value="true" checked="@(Model.IsActive ? "checked" : null)" />
+                        <span>Active Stream</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+                <label>Mapped Subjects for @Model.Name</label>
+                <div id="editGroupSubjects" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:12px;border:1px solid var(--border-color,#EAE5F2);border-radius:8px;background:var(--bg-soft,#F6F4FA);">
+                    @foreach (var sub in subjects)
+                    {
+                        <label class="checkbox-inline" data-subject-item data-class-id="@sub.AcademicClassId" style="display:flex;align-items:center;gap:8px;margin:0;">
+                            <input type="checkbox" name="subjectIds" value="@sub.Id" checked="@(assignedIds.Contains(sub.Id) ? "checked" : null)" />
+                            <span>@sub.Name (@(sub.AcademicClass?.Name ?? ""))</span>
+                        </label>
+                    }
+                    <div data-checklist-empty style="display:none;color:#756D83;">No active subjects found for this standard.</div>
+                </div>
+            </div>
+
+            <div class="form-actions" style="margin-top:16px;">
+                <a asp-action="Groups" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Stream</button>
+            </div>
+        </form>
+    </div>
+</section>
+

@@ -1,0 +1,113 @@
+﻿@model IEnumerable<CampusOne.Models.FeeStructure>
+
+@{
+    ViewData["Title"] = "Fee Management";
+    var students = ViewBag.Students as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Fee Structures</h1>
+            <p>Create class fee structures and assign fees to classes or individual students.</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top:0;">
+            <a asp-action="PendingPayments" class="btn btn-outline">Pending Balances</a>
+            <a asp-action="Create" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                <span>Create Fee Structure</span>
+            </a>
+        </div>
+    </div>
+
+    @if (Model != null && Model.Any() && students.Any())
+    {
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Assign Fee to Individual Student</h2>
+            </div>
+            <form asp-action="AssignToStudent" method="post">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="singleFeeId">Fee Structure</label>
+                        <select id="singleFeeId" name="feeStructureId" required>
+                            <option value="">Select Fee Structure</option>
+                            @foreach (var f in Model)
+                            {
+                                <option value="@f.Id">@f.FeeName (@(f.AcademicClass?.Name ?? "-") — ₹@f.Amount.ToString("N2"))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="singleStudentId">Student</label>
+                        <select id="singleStudentId" name="studentId" required>
+                            <option value="">Select Student</option>
+                            @foreach (var s in students)
+                            {
+                                <option value="@s.Id">@s.FirstName @s.LastName (@s.AdmissionNumber)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Assign to Student</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Fee Name</th>
+                            <th>Academic Year</th>
+                            <th>Class</th>
+                            <th>Amount</th>
+                            <th>Due Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var fee in Model)
+                        {
+                            <tr>
+                                <td><strong>@fee.FeeName</strong></td>
+                                <td>@(fee.AcademicYear?.Name ?? "-")</td>
+                                <td>@(fee.AcademicClass?.Name ?? "-")</td>
+                                <td>₹@fee.Amount.ToString("N2")</td>
+                                <td>@fee.DueDate.ToString("dd MMM yyyy")</td>
+                                <td>
+                                    <span class="status-badge @(fee.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(fee.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td>
+                                    <form asp-action="AssignToClass" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="feeStructureId" value="@fee.Id" />
+                                        <button type="submit" class="btn btn-primary btn-sm">Assign to Class Students</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-payments.webp" alt="No fee structures" />
+                <h3>No fee structures available</h3>
+                <p>Create a class fee structure to assign fees and track payments.</p>
+                <a asp-action="Create" class="btn btn-primary">Create Fee Structure</a>
+            </div>
+        }
+    </div>
+</section>

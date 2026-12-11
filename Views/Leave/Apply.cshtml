@@ -1,0 +1,53 @@
+@model LeaveRequestViewModel
+
+@{
+    ViewData["Title"] = "Apply for Leave";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Apply for Leave</h1>
+            <p>Submit a leave request for review.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Leave List</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Apply" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label asp-for="Reason">Leave Subject / Reason</label>
+                    <input asp-for="Reason" placeholder="e.g. Family function / Medical rest" required />
+                    <span asp-validation-for="Reason" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="StartDate">Start Date</label>
+                    <input asp-for="StartDate" type="date" required />
+                </div>
+                <div class="form-group">
+                    <label asp-for="EndDate">End Date</label>
+                    <input asp-for="EndDate" type="date" required />
+                    <span asp-validation-for="EndDate" class="text-danger"></span>
+                </div>
+                <div class="form-group full-width">
+                    <label asp-for="Description">Detailed Explanation</label>
+                    <textarea asp-for="Description" rows="4" placeholder="Additional context for the reviewer..."></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Submit Leave Request</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

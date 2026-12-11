@@ -1,0 +1,80 @@
+@model CampusOne.Models.Section
+
+@{
+    ViewData["Title"] = "Edit Section & Class Teacher";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var teachers = ViewBag.Teachers as IEnumerable<CampusOne.Models.Teacher> ?? Array.Empty<CampusOne.Models.Teacher>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Section &amp; Class Teacher</h1>
+            <p>Update section name, standard/stream link, active status, and assigned Class Teacher.</p>
+        </div>
+        <a asp-action="Sections" class="btn btn-outline">Back to Sections</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="EditSection" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="academicClassId">Standard</label>
+                    <select id="academicClassId" name="academicClassId" data-filter-class required>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id"
+                                    data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")"
+                                    selected="@(c.Id == Model.AcademicClassId ? "selected" : null)">
+                                @c.Name
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" data-group-wrapper>
+                    <label for="academicGroupId">Stream / Group (11th &amp; 12th)</label>
+                    <select id="academicGroupId" name="academicGroupId" data-filter-group>
+                        <option value="">No Stream</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id"
+                                    data-class-id="@g.AcademicClassId"
+                                    selected="@(g.Id == Model.AcademicGroupId ? "selected" : null)">
+                                @g.Name
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="sectionName">Section Name</label>
+                    <input id="sectionName" name="name" type="text" value="@Model.Name" required />
+                </div>
+                <div class="form-group">
+                    <label for="classTeacherId">Assigned Class Teacher</label>
+                    <select id="classTeacherId" name="classTeacherId">
+                        <option value="">-- Unassigned --</option>
+                        @foreach (var t in teachers)
+                        {
+                            <option value="@t.Id" selected="@(t.Id == Model.ClassTeacherId ? "selected" : null)">
+                                @t.FullName (@t.EmployeeNumber)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+                    <label class="checkbox-inline" for="isActive">
+                        <input id="isActive" name="isActive" type="checkbox" value="true" checked="@(Model.IsActive ? "checked" : null)" />
+                        <span>Active Section</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Sections" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Section</button>
+            </div>
+        </form>
+    </div>
+</section>

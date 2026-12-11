@@ -1,0 +1,56 @@
+@model CampusOne.Models.AcademicClass
+
+@{
+    ViewData["Title"] = "Edit Standard";
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Academic Standard</h1>
+            <p>Update standard name, display order, higher secondary configuration, or status.</p>
+        </div>
+        <a asp-action="Classes" class="btn btn-outline">Back to Standards</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="EditClass" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="className">Standard Name</label>
+                    <input id="className" name="name" type="text" value="@Model.Name" required />
+                </div>
+                <div class="form-group">
+                    <label for="academicYearId">Academic Year</label>
+                    <select id="academicYearId" name="academicYearId" required>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.Id == Model.AcademicYearId ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="displayOrder">Display Order (1–12)</label>
+                    <input id="displayOrder" name="displayOrder" type="number" min="1" max="99" value="@Model.DisplayOrder" />
+                </div>
+                <div class="form-group" style="display:flex;flex-direction:column;gap:8px;justify-content:flex-end;">
+                    <label class="checkbox-inline" for="isHigherSecondary">
+                        <input id="isHigherSecondary" name="isHigherSecondary" type="checkbox" value="true" checked="@(Model.IsHigherSecondary ? "checked" : null)" />
+                        <span>Higher Secondary (Streams Enabled)</span>
+                    </label>
+                    <label class="checkbox-inline" for="isActive">
+                        <input id="isActive" name="isActive" type="checkbox" value="true" checked="@(Model.IsActive ? "checked" : null)" />
+                        <span>Active Standard</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Classes" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Standard</button>
+            </div>
+        </form>
+    </div>
+</section>

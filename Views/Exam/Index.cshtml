@@ -1,0 +1,116 @@
+﻿@model IEnumerable<CampusOne.Models.Exam>
+
+@{
+    ViewData["Title"] = "Examinations";
+    var isAdmin = User.IsInRole("Admin");
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Examinations</h1>
+            <p>Manage examination schedules, subject papers, and publication status.</p>
+        </div>
+        @if (isAdmin)
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                <span>Create Examination</span>
+            </a>
+        }
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Exam Name</th>
+                            <th>Type</th>
+                            <th>Class</th>
+                            <th>Academic Year</th>
+                            <th>Dates</th>
+                            <th>Papers</th>
+                            <th>Schedule</th>
+                            <th>Results</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var exam in Model)
+                        {
+                            <tr>
+                                <td><strong>@exam.ExamName</strong></td>
+                                <td>@exam.ExamType</td>
+                                <td>
+                                    <strong>@(exam.AcademicClass?.Name ?? "-")</strong>
+                                    @if (exam.AcademicGroup != null)
+                                    {
+                                        <div><span class="status-badge badge-info">@exam.AcademicGroup.Name</span></div>
+                                    }
+                                    @if (exam.Section != null)
+                                    {
+                                        <small class="text-muted">Section @exam.Section.Name</small>
+                                    }
+                                </td>
+                                <td>@(exam.AcademicYear?.Name ?? "-")</td>
+                                <td>@exam.StartDate.ToString("dd MMM") – @exam.EndDate.ToString("dd MMM yyyy")</td>
+                                <td>@exam.ExamSubjects.Count</td>
+                                <td>
+                                    <span class="status-badge @(exam.IsPublished ? "badge-success" : "badge-warning")">
+                                        @(exam.IsPublished ? "Published" : "Draft")
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="status-badge @(exam.AreResultsPublished ? "badge-success" : "badge-neutral")">
+                                        @(exam.AreResultsPublished ? "Published" : "Pending")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="Details" asp-route-id="@exam.Id" class="btn btn-outline btn-sm">Schedule</a>
+                                    @if (isAdmin)
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@exam.Id" class="btn btn-secondary btn-sm">Edit</a>
+                                        <form asp-action="TogglePublish" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@exam.Id" />
+                                            <button type="submit" class="btn btn-outline btn-sm">
+                                                @(exam.IsPublished ? "Unpublish" : "Publish")
+                                            </button>
+                                        </form>
+                                        <form asp-controller="Result" asp-action="TogglePublishResults" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="examId" value="@exam.Id" />
+                                            <button type="submit" class="btn btn-primary btn-sm">
+                                                @(exam.AreResultsPublished ? "Hide Results" : "Publish Results")
+                                            </button>
+                                        </form>
+                                        <form asp-action="Delete" method="post" onsubmit="return confirm('Delete examination @exam.ExamName?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@exam.Id" />
+                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-results.webp" alt="No examinations" />
+                <h3>No examinations available</h3>
+                <p>@(isAdmin ? "Create an examination above and configure subject schedules." : "Published examinations for your class will appear here.")</p>
+                @if (isAdmin)
+                {
+                    <a asp-action="Create" class="btn btn-primary">Create Examination</a>
+                }
+            </div>
+        }
+    </div>
+</section>

@@ -1,0 +1,104 @@
+@model CampusOne.Models.Payment
+
+@{
+    ViewData["Title"] = "Official Fee Receipt";
+    var student = Model.StudentFee?.Student;
+    var feeStructure = Model.StudentFee?.FeeStructure;
+    var displayReceiptNo = !string.IsNullOrWhiteSpace(Model.ReceiptNumber)
+        ? Model.ReceiptNumber
+        : Model.TransactionReference;
+    var recordedBy = ViewBag.RecordedByName as string ?? "CampusOne Accounts Office";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/receipts.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading no-print">
+        <div>
+            <h1>Official Fee Payment Receipt</h1>
+            <p>Verified receipt number <strong>@displayReceiptNo</strong> • Print or save as PDF for your records.</p>
+        </div>
+        <div class="timetable-header-actions" style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="window.print();">
+                <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
+                <span>Print / Save as PDF</span>
+            </button>
+            <a asp-action="History" class="btn btn-outline">Back to Payment History</a>
+        </div>
+    </div>
+
+    <div class="receipt-sheet">
+        <div class="receipt-brand-header">
+            <div class="receipt-school-info">
+                <img src="~/Images/campusone-logo.svg" alt="CampusOne" class="receipt-logo" />
+                <div>
+                    <h2 class="receipt-school-title">CampusOne School</h2>
+                    <div class="receipt-school-sub">Your Entire Campus. One Intelligent Platform. • Academic Year 2026–2027</div>
+                </div>
+            </div>
+            <div class="receipt-meta-box">
+                <div class="receipt-number-badge">@displayReceiptNo</div>
+                <div><span class="status-badge badge-success">@Model.PaymentStatus</span></div>
+                <div class="text-muted" style="font-size:12px;margin-top:4px;">Issued @Model.PaymentDate.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</div>
+            </div>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <span>Student Name</span>
+                <strong>@(student != null ? $"{student.FirstName} {student.LastName}" : "-")</strong>
+            </div>
+            <div>
+                <span>Admission Number</span>
+                <strong>@(student?.AdmissionNumber ?? "-")</strong>
+            </div>
+            <div>
+                <span>Standard &amp; Section</span>
+                <strong>@(student?.AcademicClass?.Name ?? "-") @(student?.Section != null ? $"– {student.Section.Name} Section" : "")</strong>
+            </div>
+            <div>
+                <span>Fee Description</span>
+                <strong>@(feeStructure?.FeeName ?? "-")</strong>
+            </div>
+            <div>
+                <span>Payment Method</span>
+                <strong>@Model.PaymentMethod</strong>
+            </div>
+            <div>
+                <span>Transaction Reference</span>
+                <strong>@Model.TransactionReference</strong>
+            </div>
+        </div>
+
+        <div class="receipt-amount-banner">
+            <div>
+                <span>Amount Paid</span>
+                <strong>₹@Model.Amount.ToString("N2")</strong>
+            </div>
+            <div style="text-align:right;">
+                <span>Total Fee Billed: ₹@(Model.StudentFee?.TotalAmount.ToString("N2") ?? "0.00")</span>
+                <span style="margin-top:4px;">Remaining Balance: <strong>₹@(Model.StudentFee?.BalanceAmount.ToString("N2") ?? "0.00")</strong></span>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Notes))
+        {
+            <div style="padding:12px 14px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:8px;font-size:13px;">
+                <strong>Remarks:</strong> @Model.Notes
+            </div>
+        }
+
+        <div class="receipt-signatures">
+            <div>
+                <div class="receipt-sign-line"></div>
+                <div class="receipt-sign-label">Parent / Student Acknowledgement</div>
+            </div>
+            <div>
+                <div class="receipt-sign-line"></div>
+                <div class="receipt-sign-label">Authorized School Signature (@recordedBy)</div>
+            </div>
+        </div>
+    </div>
+</section>

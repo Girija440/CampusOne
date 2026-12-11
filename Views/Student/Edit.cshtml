@@ -1,0 +1,120 @@
+@model StudentViewModel
+
+@{
+    ViewData["Title"] = "Edit Student";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var parents = ViewBag.Parents as IEnumerable<CampusOne.Models.Parent> ?? Array.Empty<CampusOne.Models.Parent>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Student</h1>
+            <p>Update student record for @Model.FirstName @Model.LastName (@Model.AdmissionNumber).</p>
+        </div>
+        <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline">Back to Details</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Edit" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <input type="hidden" asp-for="AdmissionNumber" />
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="FirstName">First Name</label>
+                    <input asp-for="FirstName" required />
+                    <span asp-validation-for="FirstName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="LastName">Last Name</label>
+                    <input asp-for="LastName" required />
+                    <span asp-validation-for="LastName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="DateOfBirth">Date of Birth</label>
+                    <input asp-for="DateOfBirth" type="date" required />
+                </div>
+                <div class="form-group">
+                    <label asp-for="Gender">Gender</label>
+                    <select asp-for="Gender" required>
+                        <option>Male</option>
+                        <option>Female</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Standard</label>
+                    <select asp-for="AcademicClassId" data-filter-class required>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" data-group-wrapper>
+                    <label asp-for="AcademicGroupId">Stream / Group (11th &amp; 12th Standard)</label>
+                    <select asp-for="AcademicGroupId" data-filter-group>
+                        <option value="">No Stream</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicGroupId" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="SectionId">Section</label>
+                    <select asp-for="SectionId" data-filter-section required>
+                        @foreach (var s in sections)
+                        {
+                            var label = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} – {s.AcademicGroup.Name} – {s.Name} Section"
+                                : $"{s.AcademicClass?.Name} – {s.Name} Section";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@label</option>
+                        }
+                    </select>
+                    <span asp-validation-for="SectionId" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="EnrollmentDate">Enrollment Date</label>
+                    <input asp-for="EnrollmentDate" type="date" />
+                </div>
+                <div class="form-group">
+                    <label asp-for="IsActive">Active Status</label>
+                    <select asp-for="IsActive">
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="ExistingParentId">Link Additional Parent (Optional)</label>
+                    <select asp-for="ExistingParentId">
+                        <option value="">-- No new link --</option>
+                        @foreach (var p in parents)
+                        {
+                            <option value="@p.Id">@p.FullName (@p.Mobile)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="ParentRelationship">Relationship</label>
+                    <input asp-for="ParentRelationship" />
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Student Changes</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

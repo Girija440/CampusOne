@@ -1,0 +1,84 @@
+﻿@model TeacherViewModel
+
+@{
+    ViewData["Title"] = "Add Teacher";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Add Teacher</h1>
+            <p>Create a teacher profile and provision their CampusOne Identity login account.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Teachers</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-controller="Teacher" asp-action="Create" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="FullName">Full Name</label>
+                    <input asp-for="FullName" placeholder="Enter teacher's full name" />
+                    <span asp-validation-for="FullName" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Email">Email Address (Login ID)</label>
+                    <input asp-for="Email" type="email" placeholder="teacher@school.edu" />
+                    <span asp-validation-for="Email" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Mobile">Mobile Number</label>
+                    <input asp-for="Mobile" placeholder="10-digit mobile number" data-validate-mobile />
+                    <span asp-validation-for="Mobile" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Designation">Designation</label>
+                    <input asp-for="Designation" placeholder="e.g. Mathematics Teacher" />
+                    <span asp-validation-for="Designation" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="JoiningDate">Joining Date</label>
+                    <input asp-for="JoiningDate" type="date" />
+                    <span asp-validation-for="JoiningDate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="IsActive">Active Status</label>
+                    <select asp-for="IsActive">
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+
+                <div class="form-group full-width">
+                    <label asp-for="TemporaryPassword">Temporary Login Password</label>
+                    <div class="password-input-wrap">
+                        <input asp-for="TemporaryPassword" type="password" class="form-control" placeholder="Min 8 chars (upper, lower, number, symbol)" required />
+                        <button type="button" class="password-toggle" data-toggle-password="TemporaryPassword" aria-label="Show temporary password">
+                            <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                    <span asp-validation-for="TemporaryPassword" class="text-danger"></span>
+                    <small class="text-muted">The teacher will be prompted to change this temporary password after their first sign-in.</small>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Teacher &amp; Provision Account</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

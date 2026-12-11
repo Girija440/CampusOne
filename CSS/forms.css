@@ -1,0 +1,76 @@
+﻿
+.form-container {
+    max-width: 900px;
+    margin: auto;
+}
+
+.form-section {
+    margin-bottom: 24px;
+}
+
+.form-section-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 18px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+    .form-group.full-width {
+        grid-column: 1 / -1;
+    }
+
+.form-label,
+.form-group label {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.form-control,
+.form-group input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.form-group select,
+.form-group textarea {
+    width: 100%;
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    outline: none;
+    transition: border 0.2s;
+}
+
+    .form-control:focus,
+    .form-group input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(128, 100, 216, 0.18);
+    }
+
+    .form-control.input-validation-error {
+        border-color: var(--danger);
+    }
+
+.field-validation-error,
+.validation-summary-errors {
+    color: var(--danger);
+    font-size: 12px;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 24px;
+}

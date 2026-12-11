@@ -1,0 +1,132 @@
+﻿@model RegisterViewModel
+
+@{
+    ViewData["Title"] = "Register";
+    Layout = "_LoginLayout";
+}
+
+<div class="auth-card">
+
+    <div class="auth-brand">
+        <img src="~/Images/campusone-logo.svg"
+             alt="CampusOne"
+             class="auth-card-logo" />
+        <h1>Create Account</h1>
+        <p>Join the CampusOne parent and campus community.</p>
+    </div>
+
+    <form asp-controller="Account"
+          asp-action="Register"
+          method="post"
+          class="needs-validation"
+          novalidate>
+
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly"
+             class="validation-summary"></div>
+
+        <div class="form-group">
+            <label asp-for="FullName" class="form-label">Full Name</label>
+
+            <input asp-for="FullName"
+                   class="form-control"
+                   placeholder="Enter your full name"
+                   autocomplete="name" />
+
+            <span asp-validation-for="FullName"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="Email" class="form-label">Email Address</label>
+
+            <input asp-for="Email"
+                   type="email"
+                   class="form-control"
+                   placeholder="name@example.com"
+                   autocomplete="email" />
+
+            <span asp-validation-for="Email"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="Mobile" class="form-label">Mobile Number</label>
+
+            <input asp-for="Mobile"
+                   type="tel"
+                   class="form-control"
+                   placeholder="10-digit mobile number"
+                   data-validate-mobile
+                   autocomplete="tel" />
+
+            <span asp-validation-for="Mobile"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="Password" class="form-label">Password</label>
+
+            <div class="password-input-wrap">
+                <input asp-for="Password"
+                       type="password"
+                       class="form-control"
+                       placeholder="At least 8 characters"
+                       autocomplete="new-password" />
+
+                <button type="button"
+                        class="password-toggle"
+                        data-toggle-password="Password"
+                        aria-label="Show password"
+                        aria-pressed="false">
+                    <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                </button>
+            </div>
+
+            <span asp-validation-for="Password"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="ConfirmPassword" class="form-label">Confirm Password</label>
+
+            <div class="password-input-wrap">
+                <input asp-for="ConfirmPassword"
+                       type="password"
+                       class="form-control"
+                       placeholder="Re-enter your password"
+                       autocomplete="new-password" />
+
+                <button type="button"
+                        class="password-toggle"
+                        data-toggle-password="ConfirmPassword"
+                        aria-label="Show confirm password"
+                        aria-pressed="false">
+                    <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                </button>
+            </div>
+
+            <span asp-validation-for="ConfirmPassword"
+                  class="text-danger"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary auth-submit-btn">
+            Create Account
+        </button>
+
+    </form>
+
+    <p class="auth-footer">
+        Already have an account?
+        <a asp-controller="Account"
+           asp-action="Login">
+            Sign In
+        </a>
+    </p>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

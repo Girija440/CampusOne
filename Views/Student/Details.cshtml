@@ -1,0 +1,136 @@
+﻿@model StudentViewModel
+
+@{
+    ViewData["Title"] = "Student Details";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/students.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Student Details</h1>
+            <p>View student enrollment, stream, class teacher, applicable subjects, and guardian profile.</p>
+        </div>
+
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-controller="Result" asp-action="ReportCard" asp-route-id="@Model.Id" class="btn btn-primary">Report Card</a>
+            @if (User.IsInRole("Admin"))
+            {
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline">Edit Student</a>
+            }
+            <a asp-action="Index" class="btn btn-secondary">Back to Students</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="student-profile" style="margin-bottom: 22px;">
+            <img src="~/Images/student-placeholder.webp"
+                 alt="@Model.FirstName @Model.LastName"
+                 class="student-photo" />
+            <div>
+                <div class="student-name">@Model.FirstName @Model.LastName</div>
+                <div class="text-muted">
+                    Admission No: @Model.AdmissionNumber · @Model.ClassName
+                    @if (!string.IsNullOrWhiteSpace(Model.GroupName))
+                    {
+                        <span> · @Model.GroupName</span>
+                    }
+                    <span> · Section @Model.SectionName</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <span>Admission Number</span>
+                <strong>@Model.AdmissionNumber</strong>
+            </div>
+
+            <div>
+                <span>Student Name</span>
+                <strong>@Model.FirstName @Model.LastName</strong>
+            </div>
+
+            <div>
+                <span>Date of Birth</span>
+                <strong>@Model.DateOfBirth.ToString("dd MMM yyyy")</strong>
+            </div>
+
+            <div>
+                <span>Gender</span>
+                <strong>@Model.Gender</strong>
+            </div>
+
+            <div>
+                <span>Standard</span>
+                <strong>@Model.ClassName</strong>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.GroupName))
+            {
+                <div>
+                    <span>Stream / Group</span>
+                    <strong>@Model.GroupName</strong>
+                </div>
+            }
+
+            <div>
+                <span>Section</span>
+                <strong>@Model.SectionName</strong>
+            </div>
+
+            <div>
+                <span>Class Teacher</span>
+                <strong>@Model.ClassTeacherName</strong>
+            </div>
+
+            <div>
+                <span>Enrollment Date</span>
+                <strong>@Model.EnrollmentDate.ToString("dd MMM yyyy")</strong>
+            </div>
+
+            <div>
+                <span>Status</span>
+                <strong>@(Model.IsActive ? "Active" : "Inactive")</strong>
+            </div>
+
+            <div>
+                <span>Parent</span>
+                <strong>@Model.ParentName</strong>
+            </div>
+
+            <div>
+                <span>Parent Mobile</span>
+                <strong>@Model.ParentMobile</strong>
+            </div>
+
+            <div>
+                <span>Parent Email</span>
+                <strong>@Model.ParentEmail</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Applicable Subjects (@Model.ApplicableSubjects.Count)</h2>
+        </div>
+
+        @if (Model.ApplicableSubjects.Any())
+        {
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                @foreach (var sub in Model.ApplicableSubjects)
+                {
+                    <span class="status-badge badge-info" style="font-size:0.9rem;padding:8px 14px;">@sub</span>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No curriculum subjects configured for this standard/stream yet.</p>
+        }
+    </div>
+</section>

@@ -1,0 +1,142 @@
+﻿@model IEnumerable<CampusOne.Models.Subject>
+
+@{
+    ViewData["Title"] = "Subjects";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Curriculum Subjects</h1>
+            <p>Manage editable subjects per standard (minimum five subjects per standard for 1st–10th, and stream-mapped subjects for 11th–12th).</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-action="Classes" class="btn btn-outline">Standards</a>
+            <a asp-action="Sections" class="btn btn-outline">Sections</a>
+            <a asp-action="Groups" class="btn btn-outline">Streams / Groups</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Add New Subject</h2>
+        </div>
+        <form asp-action="CreateSubject" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="subjectClassId">Standard</label>
+                    <select id="subjectClassId" name="academicClassId" required>
+                        <option value="">Select Standard</option>
+                        @foreach (var c in classes.Where(c => c.IsActive))
+                        {
+                            <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name (@(c.AcademicYear?.Name ?? "-"))</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="subjectName">Subject Name</label>
+                    <input id="subjectName" name="name" type="text" placeholder="e.g. Mathematics 1" required />
+                </div>
+                <div class="form-group">
+                    <label for="subjectCode">Subject Code (Optional)</label>
+                    <input id="subjectCode" name="subjectCode" type="text" placeholder="e.g. MAT-01" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Assign Subject</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Assigned Subjects</h2>
+        </div>
+
+        <form method="get" asp-action="Subjects" class="table-toolbar" style="gap:12px;flex-wrap:wrap;">
+            <div class="search-input-wrap">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" data-table-search="#subjectsTable" placeholder="Search subjects, codes, or standards..." autocomplete="off" />
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <select name="classId" data-auto-submit aria-label="Filter by Standard">
+                    <option value="">All Standards</option>
+                    @foreach (var c in classes)
+                    {
+                        <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                    }
+                </select>
+                @if (selectedClassId.HasValue)
+                {
+                    <a asp-action="Subjects" class="btn btn-outline btn-sm">Clear</a>
+                }
+            </div>
+        </form>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="subjectsTable">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Subject Name</th>
+                            <th>Standard</th>
+                            <th>Streams (11th &amp; 12th)</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sub in Model)
+                        {
+                            var streamNames = sub.AcademicGroupSubjects
+                                .Where(gs => gs.AcademicGroup != null)
+                                .Select(gs => gs.AcademicGroup!.Name)
+                                .OrderBy(n => n)
+                                .ToList();
+                            <tr>
+                                <td><strong>@(string.IsNullOrWhiteSpace(sub.SubjectCode) ? "-" : sub.SubjectCode)</strong></td>
+                                <td><strong>@sub.Name</strong></td>
+                                <td>@(sub.AcademicClass?.Name ?? "-")</td>
+                                <td>@(streamNames.Any() ? string.Join(", ", streamNames) : "-")</td>
+                                <td>
+                                    <span class="status-badge @(sub.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(sub.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="EditSubject" asp-route-id="@sub.Id" class="btn btn-secondary btn-sm">Edit</a>
+                                    <form asp-action="ToggleSubjectActive" method="post" style="display:inline;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@sub.Id" />
+                                        <button type="submit" class="btn btn-outline btn-sm">@(sub.IsActive ? "Deactivate" : "Activate")</button>
+                                    </form>
+                                    <form asp-action="DeleteSubject" method="post" onsubmit="return confirm('Delete subject @sub.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@sub.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No subjects configured" />
+                <h3>No subject records available</h3>
+                <p>Select a standard above and add curriculum subjects.</p>
+            </div>
+        }
+    </div>
+</section>

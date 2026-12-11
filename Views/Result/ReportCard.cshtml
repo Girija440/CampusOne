@@ -1,0 +1,106 @@
+@model List<ResultViewModel>
+
+@{
+    ViewData["Title"] = "Student Report Card";
+    var student = ViewBag.Student as CampusOne.Models.Student;
+    decimal totalMax = ViewBag.TotalMax is decimal dm ? dm : 0m;
+    decimal totalObtained = ViewBag.TotalObtained is decimal dobt ? dobt : 0m;
+    decimal overallPct = ViewBag.OverallPercentage is decimal dp ? dp : 0m;
+}
+
+<section class="page-container">
+    <div class="page-heading no-print">
+        <div>
+            <h1>Student Report Card</h1>
+            <p>@(student != null ? $"{student.FirstName} {student.LastName} ({student.AdmissionNumber})" : "Academic Report Card")</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <button type="button" class="btn btn-primary" onclick="window.print();">
+                <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
+                <span>Print Report Card</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline">Back to Results</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        @if (student != null)
+        {
+            <div class="details-grid" style="margin-bottom: 22px;">
+                <div>
+                    <span>Student Name</span>
+                    <strong>@student.FirstName @student.LastName</strong>
+                </div>
+                <div>
+                    <span>Admission Number</span>
+                    <strong>@student.AdmissionNumber</strong>
+                </div>
+                <div>
+                    <span>Standard / Stream / Section</span>
+                    <strong>
+                        @(student.AcademicClass?.Name ?? "-")
+                        @(student.AcademicGroup != null ? $" – {student.AcademicGroup.Name}" : "")
+                        / @(student.Section?.Name ?? "-")
+                    </strong>
+                </div>
+                <div>
+                    <span>Class Teacher</span>
+                    <strong>@(student.Section?.ClassTeacher?.FullName ?? "Unassigned")</strong>
+                </div>
+                <div>
+                    <span>Total Marks</span>
+                    <strong>@totalObtained / @totalMax</strong>
+                </div>
+                <div>
+                    <span>Overall Percentage</span>
+                    <strong>@overallPct.ToString("N2")%</strong>
+                </div>
+            </div>
+        }
+
+        @if (Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Examination</th>
+                            <th>Subject</th>
+                            <th>Maximum Marks</th>
+                            <th>Passing Marks</th>
+                            <th>Obtained Marks</th>
+                            <th>Percentage</th>
+                            <th>Grade</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model)
+                        {
+                            var passed = item.ObtainedMarks >= item.PassingMarks;
+                            <tr>
+                                <td>@item.ExamName</td>
+                                <td><strong>@item.SubjectName</strong></td>
+                                <td>@item.MaximumMarks</td>
+                                <td>@item.PassingMarks</td>
+                                <td>@item.ObtainedMarks</td>
+                                <td>@item.Percentage.ToString("N2")%</td>
+                                <td><span class="status-badge @(passed ? "badge-success" : "badge-danger")">@item.Grade</span></td>
+                                <td>@(passed ? "Pass" : "Fail")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-results.webp" alt="No published marks" />
+                <h3>No published results available for this student</h3>
+                <p>Report card entries appear automatically once examination results are entered and published by the administrator.</p>
+            </div>
+        }
+    </div>
+</section>
+

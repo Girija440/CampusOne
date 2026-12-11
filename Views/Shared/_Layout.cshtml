@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>@ViewData["Title"] - CampusOne</title>
+
+    <link rel="icon" type="image/svg+xml" href="~/Icons/campusone-favicon.svg" />
+    <link rel="stylesheet" href="~/CSS/site.css" />
+    <link rel="stylesheet" href="~/CSS/layout.css" />
+    <link rel="stylesheet" href="~/CSS/sidebar.css" />
+    <link rel="stylesheet" href="~/CSS/dashboard.css" />
+    <link rel="stylesheet" href="~/CSS/forms.css" />
+    <link rel="stylesheet" href="~/CSS/tables.css" />
+    <link rel="stylesheet" href="~/CSS/responsive.css" />
+
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+
+<body>
+    <div class="app-layout">
+
+        <partial name="_Sidebar" />
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <div class="main-content">
+            <partial name="_Header" />
+
+            <main class="content-wrapper">
+                @if (TempData["SuccessMessage"] is string successMsg)
+                {
+                    <div class="alert alert-success" role="status">
+                        <span>@successMsg</span>
+                    </div>
+                }
+                @if (TempData["ErrorMessage"] is string errorMsg)
+                {
+                    <div class="alert alert-danger" role="alert">
+                        <span>@errorMsg</span>
+                    </div>
+                }
+                @if (TempData["WarningMessage"] is string warnMsg)
+                {
+                    <div class="alert alert-warning" role="status">
+                        <span>@warnMsg</span>
+                    </div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+
+    </div>
+
+    <script src="~/Script/site.js"></script>
+    <script src="~/Script/sidebar.js"></script>
+    <script src="~/Script/validation.js"></script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

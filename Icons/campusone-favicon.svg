@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="CampusOne Favicon">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#17132B" />
+  <g transform="translate(32, 32) scale(0.76) translate(-32, -32)">
+    <path d="M 47.5 16.5 A 22 22 0 1 0 47.5 47.5"
+          stroke="#FFFFFF"
+          stroke-width="7"
+          stroke-linecap="round" />
+    <path d="M 27.5 23.2 L 34.2 17.5 L 37.8 17.5 L 37.8 44.5 L 32.2 44.5 L 32.2 24.4 L 27.5 27.6 Z"
+          fill="#8064D8" />
+    <rect x="27.5" y="41.5" width="15" height="3.5" rx="1.75" fill="#8064D8" />
+  </g>
+</svg>

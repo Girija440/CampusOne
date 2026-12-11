@@ -1,0 +1,75 @@
+@model PaymentViewModel
+
+@{
+    ViewData["Title"] = "Record Manual Payment";
+    var openFees = ViewBag.OpenStudentFees as IEnumerable<CampusOne.Models.StudentFee> ?? Array.Empty<CampusOne.Models.StudentFee>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Record Manual Fee Payment</h1>
+            <p>Record an offline/office-verified fee payment and generate an official CampusOne receipt.</p>
+        </div>
+        <a asp-action="History" class="btn btn-outline">Payment History</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Record" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label asp-for="StudentFeeId">Select Outstanding Student Fee</label>
+                    <select asp-for="StudentFeeId" required>
+                        <option value="">-- Select Student Fee --</option>
+                        @foreach (var sf in openFees)
+                        {
+                            <option value="@sf.Id">
+                                @sf.Student?.FirstName @sf.Student?.LastName (@sf.Student?.AdmissionNumber) — @sf.FeeStructure?.FeeName [Balance: ₹@sf.BalanceAmount.ToString("N2")]
+                            </option>
+                        }
+                    </select>
+                    <span asp-validation-for="StudentFeeId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Amount">Amount Received (₹)</label>
+                    <input asp-for="Amount" type="number" step="0.01" min="0.01" required />
+                    <span asp-validation-for="Amount" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="PaymentMethod">Manual Payment Method</label>
+                    <select asp-for="PaymentMethod" required>
+                        <option value="Cash (Verified Office Receipt)">Cash (Verified Office Receipt)</option>
+                        <option value="Bank Transfer / NEFT (Manual)">Bank Transfer / NEFT (Manual)</option>
+                        <option value="Cheque (Cleared)">Cheque (Cleared)</option>
+                        <option value="POS / Desk UPI (Verified)">POS / Desk UPI (Verified)</option>
+                    </select>
+                </div>
+
+                <div class="form-group full-width">
+                    <label asp-for="TransactionReference">Receipt / Bank Reference (Optional — auto-generated if blank)</label>
+                    <input asp-for="TransactionReference" placeholder="Leave blank for automatic transaction reference" />
+                </div>
+
+                <div class="form-group full-width">
+                    <label asp-for="Notes">Payment Notes / Remarks (Optional)</label>
+                    <textarea asp-for="Notes" rows="2" maxlength="500" placeholder="Optional office remarks, cheque number, or counter notes..."></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="History" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Record Verified Payment</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

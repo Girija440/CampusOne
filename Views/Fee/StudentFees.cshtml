@@ -1,0 +1,71 @@
+@model IEnumerable<CampusOne.Models.StudentFee>
+
+@{
+    ViewData["Title"] = "Student Fee Statement";
+    var student = ViewBag.Student as CampusOne.Models.Student;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Fee Statement — @(student != null ? $"{student.FirstName} {student.LastName}" : "")</h1>
+            <p>@(student?.AdmissionNumber) • @(student?.AcademicClass?.Name ?? "-")</p>
+        </div>
+        <a asp-controller="Payment" asp-action="History" class="btn btn-outline">Payment History</a>
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Fee</th>
+                            <th>Total</th>
+                            <th>Paid</th>
+                            <th>Balance</th>
+                            <th>Due Date</th>
+                            <th>Status</th>
+                            @if (User.IsInRole("Admin"))
+                            {
+                                <th>Action</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sf in Model)
+                        {
+                            <tr>
+                                <td><strong>@(sf.FeeStructure?.FeeName ?? "-")</strong></td>
+                                <td>₹@sf.TotalAmount.ToString("N2")</td>
+                                <td>₹@sf.PaidAmount.ToString("N2")</td>
+                                <td><strong>₹@sf.BalanceAmount.ToString("N2")</strong></td>
+                                <td>@sf.DueDate.ToString("dd MMM yyyy")</td>
+                                <td><span class="status-badge @(sf.BalanceAmount == 0 ? "badge-success" : "badge-warning")">@sf.Status</span></td>
+                                @if (User.IsInRole("Admin"))
+                                {
+                                    <td>
+                                        @if (sf.BalanceAmount > 0)
+                                        {
+                                            <a asp-controller="Payment" asp-action="Record" asp-route-studentFeeId="@sf.Id" class="btn btn-primary btn-sm">Record Payment</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Settled</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No fees assigned to this student yet.</p>
+        }
+    </div>
+</section>
+

@@ -1,0 +1,114 @@
+@model AttendanceViewModel
+
+@{
+    ViewData["Title"] = "Mark Attendance";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Mark Daily Attendance</h1>
+            <p>Select a class, section, and date to mark Present, Absent, or Late status.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">View Attendance Log</a>
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Mark">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="markDate">Date</label>
+                    <input id="markDate" name="date" type="date" value="@Model.AttendanceDate.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="form-group">
+                    <label for="markClassId">Class</label>
+                    <select id="markClassId" name="academicClassId" data-filter-class required>
+                        <option value="">Select Class</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" selected="@(Model.AcademicClassId == c.Id ? "selected" : null)">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="markSectionId">Section</label>
+                    <select id="markSectionId" name="sectionId" data-filter-section>
+                        <option value="">All Sections</option>
+                        @foreach (var s in sections)
+                        {
+                            var label = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                                : $"{s.AcademicClass?.Name} – {s.Name}";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" selected="@(Model.SectionId == s.Id ? "selected" : null)">@label</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Load Students</button>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.AcademicClassId > 0)
+    {
+        <div class="content-card">
+            @if (Model.Students.Any())
+            {
+                <form asp-action="Mark" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="attendanceDate" value="@Model.AttendanceDate.ToString("yyyy-MM-dd")" />
+                    <input type="hidden" name="academicClassId" value="@Model.AcademicClassId" />
+                    <input type="hidden" name="sectionId" value="@Model.SectionId" />
+
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Admission No.</th>
+                                    <th>Student Name</th>
+                                    <th>Status</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var st in Model.Students)
+                                {
+                                    <tr>
+                                        <td>
+                                            <strong>@st.AdmissionNumber</strong>
+                                            <input type="hidden" name="studentIds" value="@st.StudentId" />
+                                        </td>
+                                        <td>@st.StudentName</td>
+                                        <td>
+                                            <select name="statuses" style="max-width: 150px;">
+                                                <option value="Present" selected="@(st.Status == "Present" ? "selected" : null)">Present</option>
+                                                <option value="Absent" selected="@(st.Status == "Absent" ? "selected" : null)">Absent</option>
+                                                <option value="Late" selected="@(st.Status == "Late" ? "selected" : null)">Late</option>
+                                                <option value="Excused" selected="@(st.Status == "Excused" ? "selected" : null)">Excused</option>
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <input type="text" name="remarks" value="@st.Remarks" placeholder="Optional remarks" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save Attendance</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <p class="text-muted">No active students found in the selected class/section.</p>
+            }
+        </div>
+    }
+</section>
+

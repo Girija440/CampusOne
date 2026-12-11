@@ -1,0 +1,215 @@
+﻿.sidebar {
+    width: 260px;
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    background: var(--sidebar-bg);
+    color: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    z-index: 1000;
+    transition: width 0.25s ease, transform 0.25s ease;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sidebar-brand {
+    height: 68px;
+    min-height: 68px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-logo-full {
+    height: 32px;
+    width: auto;
+    display: block;
+}
+
+.sidebar-logo-symbol-wrap {
+    display: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--surface);
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    flex-shrink: 0;
+}
+
+.sidebar-logo-symbol {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.sidebar-nav {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 12px;
+}
+
+.sidebar-section {
+    padding: 18px 20px 6px;
+    color: #9F97B8;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+}
+
+.sidebar-menu {
+    list-style: none;
+    padding: 0 12px;
+    margin: 0;
+}
+
+.sidebar-menu li {
+    margin-bottom: 2px;
+}
+
+.sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9.5px 12px;
+    border-radius: 8px;
+    color: #DCD6EE;
+    font-size: 13.5px;
+    font-weight: 500;
+    border-left: 3px solid transparent;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.sidebar-link:hover {
+    background: rgba(128, 100, 216, 0.14);
+    color: #FFFFFF;
+}
+
+.sidebar-link.active {
+    background: rgba(101, 70, 184, 0.28);
+    color: #FFFFFF;
+    border-left-color: var(--accent);
+    font-weight: 600;
+}
+
+.sidebar-link.active .sidebar-icon {
+    color: var(--accent-light);
+}
+
+.sidebar-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(23, 19, 43, 0.5);
+    z-index: 999;
+}
+
+.sidebar-bottom {
+    margin-top: auto;
+    padding: 14px 12px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-user-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 12px;
+}
+
+.sidebar-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 1.5px solid var(--accent);
+    flex-shrink: 0;
+}
+
+.sidebar-user-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.sidebar-user-meta {
+    min-width: 0;
+}
+
+.sidebar-user-name {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #FFFFFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sidebar-user-role {
+    display: block;
+    font-size: 11px;
+    color: #C4B4F5;
+}
+
+.sidebar-logout-form {
+    margin: 0;
+}
+
+.sidebar-logout-btn {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    text-align: left;
+}
+
+.sidebar-logout-btn:hover {
+    background: rgba(185, 87, 98, 0.22);
+    color: #FFFFFF;
+}
+
+.sidebar.collapsed {
+    width: 78px;
+}
+
+.sidebar.collapsed .sidebar-logo-full,
+.sidebar.collapsed .sidebar-section,
+.sidebar.collapsed .sidebar-user-meta,
+.sidebar.collapsed .sidebar-link span:not(.sidebar-icon) {
+    display: none;
+}
+
+.sidebar.collapsed .sidebar-brand {
+    justify-content: center;
+    padding: 0;
+}
+
+.sidebar.collapsed .sidebar-logo-symbol-wrap {
+    display: flex;
+}
+
+.sidebar.collapsed .sidebar-user-summary {
+    justify-content: center;
+    padding: 8px 0 12px;
+}
+
+.sidebar.collapsed .sidebar-link {
+    justify-content: center;
+    padding: 10px;
+    border-left-width: 0;
+}

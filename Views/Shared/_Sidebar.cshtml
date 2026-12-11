@@ -1,0 +1,321 @@
+﻿@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var isStudent = User.IsInRole("Student");
+    var isParent = !isAdmin && !isTeacher && !isStudent;
+
+    var roleLabel = isAdmin
+        ? "Administrator"
+        : isTeacher
+            ? "Teacher"
+            : isStudent
+                ? "Student"
+                : "Parent";
+
+    var avatarPath = isAdmin
+        ? "~/Images/admin-placeholder.webp"
+        : isTeacher
+            ? "~/Images/teacher-placeholder.webp"
+            : isStudent
+                ? "~/Images/student-placeholder.webp"
+                : "~/Images/parent-placeholder.webp";
+
+    var displayName = User.Identity?.Name ?? "CampusOne User";
+}
+
+<aside class="sidebar no-print" id="sidebar">
+    <div class="sidebar-brand">
+        <img src="~/Images/campusone-logo-white.svg"
+             alt="CampusOne"
+             class="sidebar-logo-full" />
+        <span class="sidebar-logo-symbol-wrap">
+            <img src="~/Images/campusone-symbol.svg"
+                 alt="CampusOne"
+                 class="sidebar-logo-symbol" />
+        </span>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Primary Navigation">
+        <div class="sidebar-section">Overview</div>
+        <ul class="sidebar-menu">
+            <li>
+                <a asp-controller="Dashboard"
+                   asp-action="Index"
+                   class="sidebar-link @(currentController == "Dashboard" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/dashboard.svg');" aria-hidden="true"></span>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Account"
+                   asp-action="Profile"
+                   class="sidebar-link @(currentController == "Account" && currentAction == "Profile" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/user-profile.svg');" aria-hidden="true"></span>
+                    <span>My Profile</span>
+                </a>
+            </li>
+        </ul>
+
+        @if (!isStudent)
+        {
+            <div class="sidebar-section">People &amp; Admissions</div>
+            <ul class="sidebar-menu">
+                @if (isAdmin)
+                {
+                    <li>
+                        <a asp-controller="Admission" asp-action="Manage"
+                           class="sidebar-link @(currentController == "Admission" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/admission.svg');" aria-hidden="true"></span>
+                            <span>Admissions</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Student" asp-action="Index"
+                           class="sidebar-link @(currentController == "Student" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/students.svg');" aria-hidden="true"></span>
+                            <span>Students</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Teacher" asp-action="Index"
+                           class="sidebar-link @(currentController == "Teacher" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/teachers.svg');" aria-hidden="true"></span>
+                            <span>Teachers</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Parent" asp-action="Index"
+                           class="sidebar-link @(currentController == "Parent" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/parents.svg');" aria-hidden="true"></span>
+                            <span>Parents</span>
+                        </a>
+                    </li>
+                }
+                else if (isTeacher)
+                {
+                    <li>
+                        <a asp-controller="Teacher" asp-action="MyClasses"
+                           class="sidebar-link @(currentController == "Teacher" && currentAction == "MyClasses" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/classes.svg');" aria-hidden="true"></span>
+                            <span>My Classes</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Student" asp-action="Index"
+                           class="sidebar-link @(currentController == "Student" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/students.svg');" aria-hidden="true"></span>
+                            <span>Students</span>
+                        </a>
+                    </li>
+                }
+                else if (isParent)
+                {
+                    <li>
+                        <a asp-controller="Parent" asp-action="MyChildren"
+                           class="sidebar-link @(currentController == "Parent" && currentAction == "MyChildren" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/parents.svg');" aria-hidden="true"></span>
+                            <span>My Children</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admission" asp-action="Apply"
+                           class="sidebar-link @(currentController == "Admission" && currentAction == "Apply" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/admission.svg');" aria-hidden="true"></span>
+                            <span>Apply for Admission</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admission" asp-action="Track"
+                           class="sidebar-link @(currentController == "Admission" && currentAction == "Track" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                            <span>Track Application</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="sidebar-section">Academics</div>
+        <ul class="sidebar-menu">
+            @if (isAdmin)
+            {
+                <li>
+                    <a asp-controller="Academic" asp-action="AcademicYears"
+                       class="sidebar-link @(currentController == "Academic" && currentAction == "AcademicYears" ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/calendar.svg');" aria-hidden="true"></span>
+                        <span>Academic Years</span>
+                    </a>
+                </li>
+                <li>
+                    <a asp-controller="Academic" asp-action="Classes"
+                       class="sidebar-link @(currentController == "Academic" && currentAction == "Classes" ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/classes.svg');" aria-hidden="true"></span>
+                        <span>Classes</span>
+                    </a>
+                </li>
+                <li>
+                    <a asp-controller="Academic" asp-action="Sections"
+                       class="sidebar-link @(currentController == "Academic" && (currentAction == "Sections" || currentAction == "EditSection") ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/sections.svg');" aria-hidden="true"></span>
+                        <span>Sections</span>
+                    </a>
+                </li>
+                <li>
+                    <a asp-controller="Academic" asp-action="Groups"
+                       class="sidebar-link @(currentController == "Academic" && (currentAction == "Groups" || currentAction == "EditGroup") ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/classes.svg');" aria-hidden="true"></span>
+                        <span>Streams / Groups</span>
+                    </a>
+                </li>
+                <li>
+                    <a asp-controller="Academic" asp-action="Subjects"
+                       class="sidebar-link @(currentController == "Academic" && (currentAction == "Subjects" || currentAction == "EditSubject") ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/subjects.svg');" aria-hidden="true"></span>
+                        <span>Subjects</span>
+                    </a>
+                </li>
+            }
+            <li>
+                <a asp-controller="Timetable" asp-action="Index"
+                   class="sidebar-link @(currentController == "Timetable" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/timetable.svg');" aria-hidden="true"></span>
+                    <span>Timetable</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Assignment" asp-action="Index"
+                   class="sidebar-link @(currentController == "Assignment" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/documents.svg');" aria-hidden="true"></span>
+                    <span>Homework &amp; Assignments</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Exam" asp-action="Index"
+                   class="sidebar-link @(currentController == "Exam" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/examinations.svg');" aria-hidden="true"></span>
+                    <span>Examinations</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Result" asp-action="Index"
+                   class="sidebar-link @(currentController == "Result" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/results.svg');" aria-hidden="true"></span>
+                    <span>Results</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Report" asp-action="Index"
+                   class="sidebar-link @(currentController == "Report" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/reports.svg');" aria-hidden="true"></span>
+                    <span>Reports &amp; Analytics</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-section">Operations</div>
+        <ul class="sidebar-menu">
+            <li>
+                <a asp-controller="Attendance" asp-action="Index"
+                   class="sidebar-link @(currentController == "Attendance" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/attendance.svg');" aria-hidden="true"></span>
+                    <span>Attendance</span>
+                </a>
+            </li>
+            @if (isAdmin || isParent || isStudent)
+            {
+                <li>
+                    <a asp-controller="Fee" asp-action="Index"
+                       class="sidebar-link @(currentController == "Fee" && currentAction != "PendingPayments" ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/fees.svg');" aria-hidden="true"></span>
+                        <span>Fees</span>
+                    </a>
+                </li>
+                @if (isAdmin)
+                {
+                    <li>
+                        <a asp-controller="Fee" asp-action="PendingPayments"
+                           class="sidebar-link @(currentController == "Fee" && currentAction == "PendingPayments" ? "active" : "")">
+                            <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/warning.svg');" aria-hidden="true"></span>
+                            <span>Pending Dues</span>
+                        </a>
+                    </li>
+                }
+                <li>
+                    <a asp-controller="Payment" asp-action="History"
+                       class="sidebar-link @(currentController == "Payment" ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/payments.svg');" aria-hidden="true"></span>
+                        <span>Payments &amp; Receipts</span>
+                    </a>
+                </li>
+            }
+            <li>
+                <a asp-controller="Leave" asp-action="Index"
+                   class="sidebar-link @(currentController == "Leave" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/leave-requests.svg');" aria-hidden="true"></span>
+                    <span>Leave Requests</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-section">Communication &amp; System</div>
+        <ul class="sidebar-menu">
+            <li>
+                <a asp-controller="Calendar" asp-action="Index"
+                   class="sidebar-link @(currentController == "Calendar" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/calendar.svg');" aria-hidden="true"></span>
+                    <span>Academic Calendar</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Announcement" asp-action="Index"
+                   class="sidebar-link @(currentController == "Announcement" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/announcements.svg');" aria-hidden="true"></span>
+                    <span>Announcements</span>
+                </a>
+            </li>
+            <li>
+                <a asp-controller="Notification" asp-action="Index"
+                   class="sidebar-link @(currentController == "Notification" ? "active" : "")">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/notifications.svg');" aria-hidden="true"></span>
+                    <span>Notifications</span>
+                </a>
+            </li>
+            @if (isAdmin)
+            {
+                <li>
+                    <a asp-controller="UserManagement" asp-action="Index"
+                       class="sidebar-link @(currentController == "UserManagement" ? "active" : "")">
+                        <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/settings.svg');" aria-hidden="true"></span>
+                        <span>User Management</span>
+                    </a>
+                </li>
+            }
+        </ul>
+
+        <div class="sidebar-bottom">
+            <div class="sidebar-user-summary">
+                <span class="sidebar-user-avatar">
+                    <img src="@Url.Content(avatarPath)" alt="@roleLabel avatar" />
+                </span>
+                <div class="sidebar-user-meta">
+                    <span class="sidebar-user-name">@displayName</span>
+                    <span class="sidebar-user-role">@roleLabel</span>
+                </div>
+            </div>
+
+            <form asp-controller="Account"
+                  asp-action="Logout"
+                  method="post"
+                  class="sidebar-logout-form">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="sidebar-link sidebar-logout-btn">
+                    <span class="co-icon sidebar-icon" style="--icon-url: url('/Icons/logout.svg');" aria-hidden="true"></span>
+                    <span>Logout</span>
+                </button>
+            </form>
+        </div>
+    </nav>
+</aside>

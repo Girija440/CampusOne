@@ -1,0 +1,85 @@
+@model IEnumerable<CampusOne.Models.StudentParent>
+
+@{
+    ViewData["Title"] = "My Children";
+    var childSubjects = ViewBag.ChildSubjects as Dictionary<int, List<string>> ?? new Dictionary<int, List<string>>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>My Children</h1>
+            <p>View your linked children's standard, stream, class teacher, applicable subjects, attendance, timetable, published results, and fee records.</p>
+        </div>
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Admission No.</th>
+                            <th>Student Name</th>
+                            <th>Standard &amp; Stream</th>
+                            <th>Section</th>
+                            <th>Class Teacher</th>
+                            <th>Curriculum Subjects</th>
+                            <th>Relationship</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sp in Model)
+                        {
+                            var st = sp.Student!;
+                            var subjects = childSubjects.TryGetValue(st.Id, out var list) ? list : new List<string>();
+                            <tr>
+                                <td><strong>@st.AdmissionNumber</strong></td>
+                                <td><strong>@st.FirstName @st.LastName</strong></td>
+                                <td>
+                                    <strong>@(st.AcademicClass?.Name ?? "-")</strong>
+                                    @if (st.AcademicGroup != null)
+                                    {
+                                        <div><span class="status-badge badge-info">@st.AcademicGroup.Name</span></div>
+                                    }
+                                </td>
+                                <td><span class="status-badge badge-neutral">@(st.Section?.Name ?? "-")</span></td>
+                                <td>@(st.Section?.ClassTeacher?.FullName ?? "Unassigned")</td>
+                                <td>
+                                    @if (subjects.Any())
+                                    {
+                                        <span>@string.Join(", ", subjects)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>@sp.Relationship</td>
+                                <td class="table-actions">
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-studentId="@st.Id" class="btn btn-outline btn-sm">Timetable</a>
+                                    <a asp-controller="Attendance" asp-action="Index" asp-route-studentId="@st.Id" class="btn btn-outline btn-sm">Attendance</a>
+                                    <a asp-controller="Result" asp-action="ReportCard" asp-route-id="@st.Id" class="btn btn-primary btn-sm">Report Card</a>
+                                    <a asp-controller="Fee" asp-action="StudentFees" asp-route-id="@st.Id" class="btn btn-outline btn-sm">Fees</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-students.webp" alt="No linked children" />
+                <h3>No children linked to your account yet</h3>
+                <p>Once an admission application is approved or a school administrator links your child to your account, their profile will appear here.</p>
+                <a asp-controller="Admission" asp-action="Apply" class="btn btn-primary">Apply for Admission</a>
+            </div>
+        }
+    </div>
+</section>
+
+

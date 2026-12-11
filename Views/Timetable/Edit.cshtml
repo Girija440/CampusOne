@@ -1,0 +1,172 @@
+@using System.Text.Json
+@model TimetableViewModel
+
+@{
+    ViewData["Title"] = "Edit Timetable Entry";
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    var teachers = ViewBag.Teachers as IEnumerable<CampusOne.Models.Teacher> ?? Array.Empty<CampusOne.Models.Teacher>();
+    var assignments = ViewBag.TeacherAssignments as IEnumerable<CampusOne.Models.TeacherAssignment> ?? Array.Empty<CampusOne.Models.TeacherAssignment>();
+    var days = ViewBag.Days as string[] ?? new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+    var assignmentJson = JsonSerializer.Serialize(assignments.Select(a => new
+    {
+        a.AcademicClassId,
+        a.SectionId,
+        SectionName = a.Section?.Name,
+        a.SubjectId,
+        a.TeacherId,
+        TeacherName = a.Teacher?.FullName ?? "-"
+    }));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/timetable.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Timetable Slot</h1>
+            <p>Update academic year, class timing, period, teacher, or room with conflict checks.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Timetable</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Edit" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year</label>
+                    <select asp-for="AcademicYearId" data-filter-year required>
+                        <option value="">Select Academic Year</option>
+                        @foreach (var y in academicYears)
+                        {
+                            <option value="@y.Id">@y.Name@(y.IsCurrent ? " (Current)" : "")</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicYearId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Standard</label>
+                    <select asp-for="AcademicClassId" data-filter-class required>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id"
+                                    data-year-id="@c.AcademicYearId"
+                                    data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")">@c.Name (@(c.AcademicYear?.Name ?? "-"))</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicClassId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group" data-group-wrapper>
+                    <label asp-for="AcademicGroupId">Stream / Group (11th &amp; 12th Standard)</label>
+                    <select asp-for="AcademicGroupId" data-filter-group>
+                        <option value="">No Stream</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="SectionId">Section</label>
+                    <select asp-for="SectionId" data-filter-section required>
+                        @foreach (var s in sections)
+                        {
+                            var secLabel = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} – {s.AcademicGroup.Name} – {s.Name} Section"
+                                : $"{s.AcademicClass?.Name} – {s.Name} Section";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@secLabel</option>
+                        }
+                    </select>
+                    <span asp-validation-for="SectionId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="SubjectId">Subject</label>
+                    <select asp-for="SubjectId" data-filter-subject required>
+                        @foreach (var sub in subjects)
+                        {
+                            var grpIds = string.Join(",", sub.AcademicGroupSubjects.Select(gs => gs.AcademicGroupId));
+                            <option value="@sub.Id" data-class-id="@sub.AcademicClassId" data-group-ids="@grpIds">@sub.AcademicClass?.Name – @sub.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="SubjectId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="TeacherId">Assigned Subject Teacher</label>
+                    <select asp-for="TeacherId" required>
+                        @foreach (var t in teachers)
+                        {
+                            <option value="@t.Id">@t.FullName (@t.EmployeeNumber)</option>
+                        }
+                    </select>
+                    <span asp-validation-for="TeacherId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="DayOfWeek">Day of Week</label>
+                    <select asp-for="DayOfWeek" required>
+                        @foreach (var d in days)
+                        {
+                            <option value="@d">@d</option>
+                        }
+                    </select>
+                    <span asp-validation-for="DayOfWeek" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="PeriodNumber">Period Number</label>
+                    <input asp-for="PeriodNumber" type="number" min="1" max="12" required />
+                    <span asp-validation-for="PeriodNumber" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="RoomNumber">Room Number</label>
+                    <input asp-for="RoomNumber" maxlength="30" />
+                    <span asp-validation-for="RoomNumber" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="StartTime">Start Time</label>
+                    <input asp-for="StartTime" type="time" required />
+                    <span asp-validation-for="StartTime" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="EndTime">End Time</label>
+                    <input asp-for="EndTime" type="time" required />
+                    <span asp-validation-for="EndTime" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="timetable-assignment-hint" id="assignedTeacherHint">
+                Select a standard and subject to see assigned teachers.
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+<script type="application/json" id="teacherAssignmentLookup">@Html.Raw(assignmentJson.Replace("</", "<\\/"))</script>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/Script/timetable.js"></script>
+}

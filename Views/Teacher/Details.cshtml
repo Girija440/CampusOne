@@ -1,0 +1,212 @@
+@model TeacherViewModel
+
+@{
+    ViewData["Title"] = "Teacher Details";
+    var classTeacherSections = ViewBag.ClassTeacherSections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var assignments = ViewBag.Assignments as IEnumerable<CampusOne.Models.TeacherAssignment> ?? Array.Empty<CampusOne.Models.TeacherAssignment>();
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>@Model.FullName</h1>
+            <p>Faculty profile, Class Teacher roles, and subject allocations.</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline">Edit Profile</a>
+            <a asp-action="Index" class="btn btn-secondary">Back to Teachers</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="details-grid">
+            <div>
+                <span>Employee Number</span>
+                <strong>@Model.EmployeeNumber</strong>
+            </div>
+            <div>
+                <span>Email (Login ID)</span>
+                <strong>@Model.Email</strong>
+            </div>
+            <div>
+                <span>Mobile</span>
+                <strong>@Model.Mobile</strong>
+            </div>
+            <div>
+                <span>Designation</span>
+                <strong>@Model.Designation</strong>
+            </div>
+            <div>
+                <span>Joining Date</span>
+                <strong>@Model.JoiningDate.ToString("dd MMM yyyy")</strong>
+            </div>
+            <div>
+                <span>Identity Account</span>
+                <strong>@(string.IsNullOrEmpty(Model.UserId) ? "Not Linked" : "Linked (Teacher Role)")</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Class Teacher Assignments</h2>
+        </div>
+
+        @if (classTeacherSections.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Active Students</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sec in classTeacherSections)
+                        {
+                            <tr>
+                                <td><strong>@(sec.AcademicClass?.Name ?? "-")</strong></td>
+                                <td>@(sec.AcademicGroup?.Name ?? "-")</td>
+                                <td><span class="status-badge badge-info">@sec.Name Section</span></td>
+                                <td>@sec.Students.Count(s => s.IsActive)</td>
+                                <td>
+                                    <a asp-controller="Academic" asp-action="EditSection" asp-route-id="@sec.Id" class="btn btn-outline btn-sm">Change Class Teacher</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">Not currently assigned as a Class Teacher for any section. Manage section class teachers under Academics → Sections.</p>
+        }
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Assign Subject &amp; Standard</h2>
+        </div>
+
+        <form asp-action="AssignSubject" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="teacherId" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="taYearId">Academic Year</label>
+                    <select id="taYearId" name="academicYearId" required>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="taClassId">Standard</label>
+                    <select id="taClassId" name="academicClassId" data-filter-class required>
+                        <option value="">Select Standard</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" data-group-wrapper>
+                    <label for="taGroupId">Stream / Group (11th &amp; 12th)</label>
+                    <select id="taGroupId" name="academicGroupId" data-filter-group>
+                        <option value="">All Streams / N/A</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="taSectionId">Section (Optional)</label>
+                    <select id="taSectionId" name="sectionId" data-filter-section>
+                        <option value="">All Sections</option>
+                        @foreach (var s in sections)
+                        {
+                            var secLabel = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                                : $"{s.AcademicClass?.Name} – {s.Name}";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@secLabel</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="taSubjectId">Subject</label>
+                    <select id="taSubjectId" name="subjectId" data-filter-subject required>
+                        <option value="">Select Subject</option>
+                        @foreach (var sub in subjects)
+                        {
+                            var grpIds = string.Join(",", sub.AcademicGroupSubjects.Select(gs => gs.AcademicGroupId));
+                            <option value="@sub.Id" data-class-id="@sub.AcademicClassId" data-group-ids="@grpIds">@sub.AcademicClass?.Name – @sub.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Assign Subject</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Subject Teacher Allocations</h2>
+        </div>
+
+        @if (assignments.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Academic Year</th>
+                            <th>Standard</th>
+                            <th>Stream</th>
+                            <th>Section</th>
+                            <th>Subject</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in assignments)
+                        {
+                            <tr>
+                                <td>@(a.AcademicYear?.Name ?? "-")</td>
+                                <td><strong>@(a.AcademicClass?.Name ?? "-")</strong></td>
+                                <td>@(a.AcademicGroup?.Name ?? "-")</td>
+                                <td>@(a.Section?.Name ?? "All Sections")</td>
+                                <td>@(a.Subject?.Name ?? "-")</td>
+                                <td>
+                                    <form asp-action="RemoveAssignment" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@a.Id" />
+                                        <input type="hidden" name="teacherId" value="@Model.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No subject assignments have been assigned to this teacher yet.</p>
+        }
+    </div>
+</section>

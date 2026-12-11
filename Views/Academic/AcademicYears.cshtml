@@ -1,0 +1,114 @@
+@model IEnumerable<CampusOne.Models.AcademicYear>
+
+@{
+    ViewData["Title"] = "Academic Years";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Academic Years</h1>
+            <p>Manage school academic terms and designate the active academic year.</p>
+        </div>
+        <a asp-action="Classes" class="btn btn-outline">Manage Classes</a>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Add Academic Year</h2>
+        </div>
+        <form asp-action="CreateAcademicYear" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="yearName">Academic Year Name</label>
+                    <input id="yearName" name="name" type="text" placeholder="e.g. 2026-2027" required />
+                </div>
+                <div class="form-group">
+                    <label for="startDate">Start Date</label>
+                    <input id="startDate" name="startDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="form-group">
+                    <label for="endDate">End Date</label>
+                    <input id="endDate" name="endDate" type="date" value="@DateTime.Today.AddMonths(11).ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="form-group" style="justify-content: end;">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="isCurrent" value="true" checked />
+                        <span>Set as current academic year</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Create Academic Year</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Configured Academic Years</h2>
+        </div>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Academic Year</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Classes</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var yr in Model)
+                        {
+                            <tr>
+                                <td><strong>@yr.Name</strong></td>
+                                <td>@yr.StartDate.ToString("dd MMM yyyy")</td>
+                                <td>@yr.EndDate.ToString("dd MMM yyyy")</td>
+                                <td>@yr.AcademicClasses.Count</td>
+                                <td>
+                                    <span class="status-badge @(yr.IsCurrent ? "badge-success" : "badge-neutral")">
+                                        @(yr.IsCurrent ? "Current" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    @if (!yr.IsCurrent)
+                                    {
+                                        <form asp-action="SetCurrentAcademicYear" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@yr.Id" />
+                                            <button type="submit" class="btn btn-outline btn-sm">Set Current</button>
+                                        </form>
+                                    }
+                                    <form asp-action="DeleteAcademicYear" method="post" onsubmit="return confirm('Delete this academic year?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@yr.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No academic years" />
+                <h3>No academic years configured</h3>
+                <p>Use the form above to add an academic year.</p>
+            </div>
+        }
+    </div>
+</section>
+

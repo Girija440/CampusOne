@@ -1,0 +1,130 @@
+﻿@model IEnumerable<ResultViewModel>
+
+@{
+    ViewData["Title"] = "Results";
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var exams = ViewBag.Exams as IEnumerable<CampusOne.Models.Exam> ?? Array.Empty<CampusOne.Models.Exam>();
+    int? selectedExamId = ViewBag.SelectedExamId as int?;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Examination Results</h1>
+            <p>View student subject marks, percentages, grades, and printable report cards.</p>
+        </div>
+        @if (isAdmin || isTeacher)
+        {
+            <a asp-action="EnterMarks" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/edit.svg');" aria-hidden="true"></span>
+                <span>Enter / Edit Marks</span>
+            </a>
+        }
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Index">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="examId">Filter by Examination</label>
+                    <select id="examId" name="examId">
+                        <option value="">All Examinations</option>
+                        @foreach (var e in exams)
+                        {
+                            <option value="@e.Id" selected="@(selectedExamId == e.Id ? "selected" : null)">
+                                @e.ExamName (@(e.AcademicClass?.Name ?? "-")) @(e.AreResultsPublished ? "— Published" : "— Draft")
+                            </option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">Filter Results</button>
+            </div>
+        </form>
+
+        @if (isAdmin && selectedExamId.HasValue)
+        {
+            var chosen = exams.FirstOrDefault(e => e.Id == selectedExamId.Value);
+            if (chosen != null)
+            {
+                <hr />
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                    <div>
+                        <strong>@chosen.ExamName</strong> publication status:
+                        <span class="status-badge @(chosen.AreResultsPublished ? "badge-success" : "badge-warning")">
+                            @(chosen.AreResultsPublished ? "Published to Students & Parents" : "Unpublished (Admin/Teacher Only)")
+                        </span>
+                    </div>
+                    <form asp-action="TogglePublishResults" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="examId" value="@chosen.Id" />
+                        <button type="submit" class="btn @(chosen.AreResultsPublished ? "btn-outline" : "btn-primary")">
+                            @(chosen.AreResultsPublished ? "Unpublish Results" : "Publish Results")
+                        </button>
+                    </form>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#resultsTable" placeholder="Search student, exam, or subject..." autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="resultsTable">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Admission No.</th>
+                            <th>Examination</th>
+                            <th>Subject</th>
+                            <th>Max</th>
+                            <th>Obtained</th>
+                            <th>Percentage</th>
+                            <th>Grade</th>
+                            <th>Report Card</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var result in Model)
+                        {
+                            <tr>
+                                <td><strong>@result.StudentName</strong></td>
+                                <td>@result.AdmissionNumber</td>
+                                <td>@result.ExamName</td>
+                                <td>@result.SubjectName</td>
+                                <td>@result.MaximumMarks</td>
+                                <td>@result.ObtainedMarks</td>
+                                <td>@result.Percentage.ToString("N2")%</td>
+                                <td>
+                                    <span class="status-badge @(result.Grade == "F" ? "badge-danger" : "badge-success")">@result.Grade</span>
+                                </td>
+                                <td>
+                                    <a asp-action="ReportCard" asp-route-id="@result.StudentId" asp-route-examId="@result.ExamId" class="btn btn-outline btn-sm">Report Card</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-results.webp" alt="No examination results" />
+                <h3>No examination results available</h3>
+                <p>@(isAdmin || isTeacher ? "Enter marks for an examination subject to generate student results." : "Published examination marks and grades will appear here.")</p>
+            </div>
+        }
+    </div>
+</section>

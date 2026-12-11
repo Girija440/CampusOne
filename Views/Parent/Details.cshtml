@@ -1,0 +1,130 @@
+@model ParentViewModel
+
+@{
+    ViewData["Title"] = "Parent Details";
+    var entity = ViewBag.ParentEntity as CampusOne.Models.Parent;
+    var allStudents = ViewBag.AllStudents as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>@Model.FullName</h1>
+            <p>Update parent contact details and manage linked student relationships.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Parents</a>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Guardian Details</h2>
+        </div>
+        <form asp-action="UpdateDetails" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="FullName">Full Name</label>
+                    <input asp-for="FullName" required />
+                </div>
+                <div class="form-group">
+                    <label asp-for="Mobile">Mobile</label>
+                    <input asp-for="Mobile" required />
+                </div>
+                <div class="form-group">
+                    <label asp-for="Email">Email</label>
+                    <input asp-for="Email" type="email" />
+                </div>
+                <div class="form-group">
+                    <label asp-for="Occupation">Occupation</label>
+                    <input asp-for="Occupation" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Update Details</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Link Student to Guardian</h2>
+        </div>
+        <form asp-action="LinkStudent" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="parentId" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="linkStudentId">Student</label>
+                    <select id="linkStudentId" name="studentId" required>
+                        <option value="">Select Student</option>
+                        @foreach (var s in allStudents)
+                        {
+                            <option value="@s.Id">@s.FirstName @s.LastName (@s.AdmissionNumber - @(s.AcademicClass?.Name ?? ""))</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="linkRel">Relationship</label>
+                    <input id="linkRel" name="relationship" value="Parent" required />
+                </div>
+                <div class="form-group" style="justify-content: end;">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="isPrimaryGuardian" value="true" checked />
+                        <span>Primary Guardian</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Link Student</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Linked Students (@(entity?.StudentParents.Count ?? 0))</h2>
+        </div>
+        @if (entity != null && entity.StudentParents.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Admission No.</th>
+                            <th>Student Name</th>
+                            <th>Class / Section</th>
+                            <th>Relationship</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sp in entity.StudentParents)
+                        {
+                            <tr>
+                                <td><strong>@sp.Student?.AdmissionNumber</strong></td>
+                                <td>@sp.Student?.FirstName @sp.Student?.LastName</td>
+                                <td>@(sp.Student?.AcademicClass?.Name ?? "-") / @(sp.Student?.Section?.Name ?? "-")</td>
+                                <td>@sp.Relationship @(sp.IsPrimaryGuardian ? "(Primary)" : "")</td>
+                                <td class="table-actions">
+                                    <a asp-controller="Student" asp-action="Details" asp-route-id="@sp.StudentId" class="btn btn-outline btn-sm">View Student</a>
+                                    <form asp-action="UnlinkStudent" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="parentId" value="@Model.Id" />
+                                        <input type="hidden" name="studentId" value="@sp.StudentId" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Unlink</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No students linked to this parent yet.</p>
+        }
+    </div>
+</section>
+

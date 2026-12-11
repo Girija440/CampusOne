@@ -1,0 +1,75 @@
+@model CampusOne.Models.AcademicEvent
+
+@{
+    ViewData["Title"] = Model.Title;
+    var isAdmin = User.IsInRole("Admin");
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>@Model.Title</h1>
+            <p>@Model.Category • @(Model.StartDate.ToString("dd MMM yyyy"))@(Model.EndDate.Date > Model.StartDate.Date ? $" – {Model.EndDate:dd MMM yyyy}" : "")</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a asp-action="Index" asp-route-year="@Model.StartDate.Year" asp-route-month="@Model.StartDate.Month" class="btn btn-outline">Back to Calendar</a>
+            @if (isAdmin)
+            {
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Edit Event</a>
+            }
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="details-grid">
+            <div>
+                <span>Category</span>
+                <strong>@Model.Category</strong>
+            </div>
+            <div>
+                <span>Target Audience</span>
+                <strong>@Model.TargetRole</strong>
+            </div>
+            <div>
+                <span>Status</span>
+                <strong>@(Model.IsActive ? "Active" : "Inactive")</strong>
+            </div>
+            <div>
+                <span>Academic Year</span>
+                <strong>@(Model.AcademicYear?.Name ?? "All Years")</strong>
+            </div>
+            <div>
+                <span>Standard Scope</span>
+                <strong>@(Model.AcademicClass?.Name ?? "All Standards")</strong>
+            </div>
+            <div>
+                <span>Location</span>
+                <strong>@(Model.Location ?? "-")</strong>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Description))
+        {
+            <div style="margin-top:16px;padding:16px;background:var(--surface-subtle);border:1px solid var(--border);border-left:4px solid var(--royal-purple);border-radius:8px;white-space:pre-wrap;">
+                @Model.Description
+            </div>
+        }
+
+        @if (isAdmin)
+        {
+            <div class="form-actions" style="margin-top:18px;">
+                <form asp-action="ToggleActive" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button type="submit" class="btn btn-secondary">@(Model.IsActive ? "Deactivate Event" : "Activate Event")</button>
+                </form>
+                <form asp-action="Delete" method="post" onsubmit="return confirm('Permanently delete this calendar event?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button type="submit" class="btn btn-danger">Delete Event</button>
+                </form>
+            </div>
+        }
+    </div>
+</section>
+

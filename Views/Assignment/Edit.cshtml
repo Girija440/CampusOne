@@ -1,0 +1,176 @@
+@model AssignmentFormViewModel
+
+@{
+    ViewData["Title"] = "Edit Assignment";
+    var isAdmin = User.IsInRole("Admin");
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    var teachers = ViewBag.Teachers as IEnumerable<CampusOne.Models.Teacher> ?? Array.Empty<CampusOne.Models.Teacher>();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/assignments.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Assignment</h1>
+            <p>Update assignment details, submission deadline, marks, or attachment.</p>
+        </div>
+        <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline">Back to Assignment</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Edit" method="post" enctype="multipart/form-data" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year</label>
+                    <select asp-for="AcademicYearId" data-filter-year required>
+                        @foreach (var y in academicYears)
+                        {
+                            <option value="@y.Id">@y.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicYearId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Standard</label>
+                    <select asp-for="AcademicClassId" data-filter-class required>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" data-year-id="@c.AcademicYearId" data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")">@c.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicClassId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group" data-group-wrapper>
+                    <label asp-for="AcademicGroupId">Stream / Group (Optional)</label>
+                    <select asp-for="AcademicGroupId" data-filter-group>
+                        <option value="">All Streams</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="SectionId">Section (Optional)</label>
+                    <select asp-for="SectionId" data-filter-section>
+                        <option value="">All Sections</option>
+                        @foreach (var s in sections)
+                        {
+                            var secLabel = s.AcademicGroup != null ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}" : $"{s.AcademicClass?.Name} – {s.Name}";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@secLabel</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="SubjectId">Subject</label>
+                    <select asp-for="SubjectId" data-filter-subject required>
+                        @foreach (var sub in subjects)
+                        {
+                            var grpIds = string.Join(",", sub.AcademicGroupSubjects.Select(gs => gs.AcademicGroupId));
+                            <option value="@sub.Id" data-class-id="@sub.AcademicClassId" data-group-ids="@grpIds">@sub.AcademicClass?.Name – @sub.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="SubjectId" class="text-danger"></span>
+                </div>
+
+                @if (isAdmin)
+                {
+                    <div class="form-group">
+                        <label asp-for="TeacherId">Assigned Teacher</label>
+                        <select asp-for="TeacherId" required>
+                            @foreach (var t in teachers)
+                            {
+                                <option value="@t.Id">@t.FullName (@t.EmployeeNumber)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="TeacherId" class="text-danger"></span>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="TeacherId" />
+                }
+
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label asp-for="Title">Assignment Title</label>
+                    <input asp-for="Title" maxlength="150" required />
+                    <span asp-validation-for="Title" class="text-danger"></span>
+                </div>
+
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label asp-for="Instructions">Instructions</label>
+                    <textarea asp-for="Instructions" rows="4" maxlength="4000" required></textarea>
+                    <span asp-validation-for="Instructions" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AssignedDate">Assigned Date</label>
+                    <input asp-for="AssignedDate" type="date" required />
+                    <span asp-validation-for="AssignedDate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="DueDate">Submission Deadline</label>
+                    <input asp-for="DueDate" type="date" required />
+                    <span asp-validation-for="DueDate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="MaxMarks">Maximum Marks</label>
+                    <input asp-for="MaxMarks" type="number" step="0.5" min="1" max="1000" required />
+                    <span asp-validation-for="MaxMarks" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Attachment">Replace Attachment (Optional)</label>
+                    <input asp-for="Attachment" type="file" accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.zip" />
+                    @if (!string.IsNullOrWhiteSpace(Model.ExistingAttachmentName))
+                    {
+                        <div class="text-muted" style="font-size:12px;margin-top:4px;">Current file: <strong>@Model.ExistingAttachmentName</strong></div>
+                    }
+                    <span asp-validation-for="Attachment" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-inline">
+                        <input asp-for="AllowSubmissions" type="checkbox" />
+                        <span>Allow Student Submissions</span>
+                    </label>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-inline">
+                        <input asp-for="IsActive" type="checkbox" />
+                        <span>Active</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/Script/assignments.js"></script>
+}
+

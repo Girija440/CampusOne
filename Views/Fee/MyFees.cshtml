@@ -1,0 +1,66 @@
+@model IEnumerable<CampusOne.Models.StudentFee>
+
+@{
+    ViewData["Title"] = "My Fee Statements";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Fee Statements</h1>
+            <p>View fee dues, paid balances, and due dates.</p>
+        </div>
+        <a asp-controller="Payment" asp-action="History" class="btn btn-outline">Payment History</a>
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Class</th>
+                            <th>Fee Name</th>
+                            <th>Total</th>
+                            <th>Paid</th>
+                            <th>Balance</th>
+                            <th>Due Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sf in Model)
+                        {
+                            var isOverdue = sf.DueDate.Date < DateTime.Today && sf.BalanceAmount > 0;
+                            <tr>
+                                <td><strong>@(sf.Student != null ? $"{sf.Student.FirstName} {sf.Student.LastName}" : "-")</strong></td>
+                                <td>@(sf.Student?.AcademicClass?.Name ?? "-")</td>
+                                <td>@(sf.FeeStructure?.FeeName ?? "-")</td>
+                                <td>₹@sf.TotalAmount.ToString("N2")</td>
+                                <td>₹@sf.PaidAmount.ToString("N2")</td>
+                                <td><strong>₹@sf.BalanceAmount.ToString("N2")</strong></td>
+                                <td>@sf.DueDate.ToString("dd MMM yyyy")</td>
+                                <td>
+                                    <span class="status-badge @(sf.BalanceAmount == 0 ? "badge-success" : isOverdue ? "badge-danger" : "badge-warning")">
+                                        @(isOverdue ? "Overdue" : sf.Status)
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-payments.webp" alt="No fee dues" />
+                <h3>No fee records assigned</h3>
+                <p>Assigned fee invoices for your linked student records will appear here.</p>
+            </div>
+        }
+    </div>
+</section>
+

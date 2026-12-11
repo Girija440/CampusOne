@@ -1,0 +1,100 @@
+@model CampusOne.ViewModels.UserManagementPageViewModel
+
+@{
+    ViewData["Title"] = "User Management";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>User &amp; Role Management</h1>
+            <p>Manage Identity accounts, active access status, role assignments, and password resets.</p>
+        </div>
+    </div>
+
+    <div class="content-card">
+        @if (Model.Users.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#usersTable" placeholder="Search users by name, email, or role..." autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="usersTable">
+                    <thead>
+                        <tr>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Assign Role</th>
+                            <th>Temporary Password Reset</th>
+                            <th>Access Control</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in Model.Users)
+                        {
+                            <tr>
+                                <td><strong>@user.FullName</strong></td>
+                                <td>@user.Email</td>
+                                <td><span class="role-pill">@user.Role</span></td>
+                                <td>
+                                    <span class="status-badge @(user.IsActive ? "badge-success" : "badge-danger")">
+                                        @(user.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                    @if (user.MustChangePassword)
+                                    {
+                                        <span class="status-badge badge-warning">Pwd Reset Req</span>
+                                    }
+                                </td>
+                                <td>
+                                    <form asp-action="UpdateRole" method="post" class="inline-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <select name="role" aria-label="Role for @user.Email">
+                                            @foreach (var r in Model.AvailableRoles)
+                                            {
+                                                <option value="@r" selected="@(r == user.Role ? "selected" : null)">@r</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-outline btn-sm">Update</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <form asp-action="ResetTemporaryPassword" method="post" class="inline-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <input type="password" name="temporaryPassword" placeholder="New temp password" minlength="8" required style="max-width: 170px;" />
+                                        <button type="submit" class="btn btn-outline btn-sm">Set Temp Pwd</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <form asp-action="ToggleActive" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn @(user.IsActive ? "btn-danger" : "btn-success") btn-sm">
+                                            @(user.IsActive ? "Deactivate" : "Activate")
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-students.webp" alt="No users" />
+                <h3>No user accounts found</h3>
+                <p>Registered users will appear here.</p>
+            </div>
+        }
+    </div>
+</section>
+

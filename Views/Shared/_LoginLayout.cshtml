@@ -1,0 +1,28 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>@ViewData["Title"] - CampusOne</title>
+
+    <link rel="icon" type="image/svg+xml" href="~/Icons/campusone-favicon.svg" />
+    <link rel="stylesheet" href="~/CSS/site.css" />
+    <link rel="stylesheet" href="~/CSS/forms.css" />
+    <link rel="stylesheet" href="~/CSS/authentication.css" />
+    <link rel="stylesheet" href="~/CSS/responsive.css" />
+
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+
+<body class="auth-page">
+    <main class="auth-container">
+        @RenderBody()
+        <p class="auth-copyright">&copy; <span data-current-year>2026</span> CampusOne School Management</p>
+    </main>
+
+    <script src="~/Script/site.js"></script>
+    <script src="~/Script/validation.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

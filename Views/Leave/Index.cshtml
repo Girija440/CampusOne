@@ -1,0 +1,101 @@
+﻿@model IEnumerable<LeaveRequestViewModel>
+
+@{
+    ViewData["Title"] = "Leave Requests";
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var currentUserId = ViewBag.CurrentUserId?.ToString() ?? string.Empty;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Leave Management</h1>
+            <p>Submit leave applications and track administrative review statuses.</p>
+        </div>
+        <a asp-action="Apply" class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+            <span>Apply for Leave</span>
+        </a>
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Applicant Role</th>
+                            <th>Reason &amp; Details</th>
+                            <th>Dates</th>
+                            <th>Applied On</th>
+                            <th>Status</th>
+                            @if (isAdmin || isTeacher)
+                            {
+                                <th>Review Action</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var leave in Model)
+                        {
+                            var leaveCls = leave.Status?.ToLowerInvariant() switch
+                            {
+                                "approved" => "badge-success",
+                                "rejected" => "badge-danger",
+                                _ => "badge-warning"
+                            };
+                            var canReview = leave.Status == "Pending" &&
+                                (isAdmin || (isTeacher && leave.UserId != currentUserId && (leave.ApplicantRole == "Student" || leave.ApplicantRole == "Parent")));
+                            <tr>
+                                <td><span class="role-pill">@leave.ApplicantRole</span></td>
+                                <td>
+                                    <strong>@leave.Reason</strong>
+                                    @if (!string.IsNullOrWhiteSpace(leave.Description) && leave.Description != leave.Reason)
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">@leave.Description</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(leave.ReviewRemarks))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Remarks: @leave.ReviewRemarks</div>
+                                    }
+                                </td>
+                                <td>@leave.StartDate.ToString("dd MMM") – @leave.EndDate.ToString("dd MMM yyyy")</td>
+                                <td>@leave.CreatedAt.ToString("dd MMM yyyy")</td>
+                                <td><span class="status-badge @leaveCls">@leave.Status</span></td>
+                                @if (isAdmin || isTeacher)
+                                {
+                                    <td class="table-actions">
+                                        @if (canReview)
+                                        {
+                                            <form asp-action="Review" method="post" class="inline-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@leave.Id" />
+                                                <button type="submit" name="status" value="Approved" class="btn btn-success btn-sm">Approve</button>
+                                                <button type="submit" name="status" value="Rejected" class="btn btn-danger btn-sm">Reject</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">@(leave.Status == "Pending" ? "Pending Review" : "Reviewed")</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No leave requests" />
+                <h3>No leave requests available</h3>
+                <p>Use Apply for Leave above to submit a new leave request.</p>
+                <a asp-action="Apply" class="btn btn-primary">Apply for Leave</a>
+            </div>
+        }
+    </div>
+</section>

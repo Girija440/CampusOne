@@ -1,0 +1,134 @@
+﻿@model IEnumerable<TeacherViewModel>
+
+@{
+    ViewData["Title"] = "Teachers";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    string? searchVal = ViewBag.Search as string;
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+    string? selectedStatus = ViewBag.SelectedStatus as string;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Teachers</h1>
+            <p>Manage school teaching staff, class teacher responsibilities, and subject allocations.</p>
+        </div>
+
+        <a asp-action="Create" class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+            <span>Add Teacher</span>
+        </a>
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Index" class="table-toolbar" style="gap:10px;flex-wrap:wrap;align-items:center;">
+            <div class="search-input-wrap" style="flex:1;min-width:210px;">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" name="search" value="@searchVal" data-table-search="#teachersTable" placeholder="Search teachers by name, employee no., or designation..." autocomplete="off" />
+            </div>
+
+            <select name="classId" aria-label="Filter by Standard" style="max-width:190px;">
+                <option value="">All Standards</option>
+                @foreach (var c in classes)
+                {
+                    <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                }
+            </select>
+
+            <select name="status" aria-label="Filter by Status" style="max-width:150px;">
+                <option value="">All Statuses</option>
+                <option value="active" selected="@(selectedStatus == "active" ? "selected" : null)">Active</option>
+                <option value="inactive" selected="@(selectedStatus == "inactive" ? "selected" : null)">Inactive</option>
+            </select>
+
+            <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+            @if (!string.IsNullOrWhiteSpace(searchVal) || selectedClassId.HasValue || !string.IsNullOrWhiteSpace(selectedStatus))
+            {
+                <a asp-action="Index" class="btn btn-outline btn-sm">Reset</a>
+            }
+        </form>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="teachersTable">
+                    <thead>
+                        <tr>
+                            <th>Employee No.</th>
+                            <th>Name</th>
+                            <th>Designation</th>
+                            <th>Class Teacher Of</th>
+                            <th>Assigned Subjects</th>
+                            <th>Mobile</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var teacher in Model)
+                        {
+                            <tr>
+                                <td><strong>@teacher.EmployeeNumber</strong></td>
+                                <td>
+                                    <strong>@teacher.FullName</strong>
+                                    <div class="text-muted" style="font-size:0.82rem;">@teacher.Email</div>
+                                </td>
+                                <td>@teacher.Designation</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(teacher.ClassTeacherOf))
+                                    {
+                                        <span class="status-badge badge-info">@teacher.ClassTeacherOf</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (teacher.AssignedSubjectsSummary.Any())
+                                    {
+                                        <span>@string.Join(", ", teacher.AssignedSubjectsSummary)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Not assigned</span>
+                                    }
+                                </td>
+                                <td>@teacher.Mobile</td>
+                                <td>
+                                    <span class="status-badge @(teacher.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(teacher.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="Details" asp-route-id="@teacher.Id" class="btn btn-outline btn-sm">Details</a>
+                                    <a asp-action="Edit" asp-route-id="@teacher.Id" class="btn btn-secondary btn-sm">Edit</a>
+                                    <form asp-action="ToggleActive" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@teacher.Id" />
+                                        <button type="submit" class="btn @(teacher.IsActive ? "btn-danger" : "btn-success") btn-sm">
+                                            @(teacher.IsActive ? "Deactivate" : "Activate")
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-students.webp" alt="No teachers" />
+                <h3>No teacher records match your filter</h3>
+                <p>Faculty profiles will appear here once teaching staff are added.</p>
+                <a asp-action="Create" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Add Teacher</span>
+                </a>
+            </div>
+        }
+    </div>
+</section>

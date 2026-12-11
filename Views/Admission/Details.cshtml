@@ -1,0 +1,160 @@
+﻿@model AdmissionViewModel
+
+@{
+    ViewData["Title"] = "Admission Details";
+    var entity = ViewBag.AdmissionEntity as CampusOne.Models.Admission;
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var enrolledStudent = ViewBag.ConvertedStudent as CampusOne.Models.Student;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Admission @Model.ApplicationNumber</h1>
+            <p>Review applicant profile, inspect uploaded documents, and process admission decision.</p>
+        </div>
+
+        <a asp-controller="Admission" asp-action="Manage" class="btn btn-secondary">Back to Applications</a>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Student Information</h2>
+            <span class="status-badge @(Model.Status == "Approved" ? "badge-success" : Model.Status == "Rejected" ? "badge-danger" : "badge-warning")">@Model.Status</span>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <span>Application Number</span>
+                <strong>@Model.ApplicationNumber</strong>
+            </div>
+            <div>
+                <span>Student Name</span>
+                <strong>@Model.FirstName @Model.LastName</strong>
+            </div>
+            <div>
+                <span>Date of Birth</span>
+                <strong>@Model.DateOfBirth?.ToString("dd MMM yyyy")</strong>
+            </div>
+            <div>
+                <span>Gender</span>
+                <strong>@Model.Gender</strong>
+            </div>
+            <div>
+                <span>Applying Class</span>
+                <strong>@(entity?.AcademicClass?.Name ?? "-") (@(entity?.AcademicYear?.Name ?? "-"))</strong>
+            </div>
+            <div>
+                <span>Previous School</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.PreviousSchool) ? "-" : Model.PreviousSchool)</strong>
+            </div>
+        </div>
+
+        <hr />
+
+        <div class="section-heading">
+            <h2>Guardian &amp; Address</h2>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <span>Guardian Name</span>
+                <strong>@Model.GuardianName (@Model.GuardianRelationship)</strong>
+            </div>
+            <div>
+                <span>Mobile</span>
+                <strong>@Model.GuardianMobile</strong>
+            </div>
+            <div>
+                <span>Email</span>
+                <strong>@(Model.GuardianEmail ?? "-")</strong>
+            </div>
+            <div style="grid-column: 1 / -1;">
+                <span>Address</span>
+                <strong>@Model.Street, @Model.Locality, @Model.City, @Model.District, @Model.State - @Model.PinCode</strong>
+            </div>
+        </div>
+
+        @if (entity != null && entity.Documents.Any())
+        {
+            <hr />
+            <div class="section-heading">
+                <h2>Uploaded Documents</h2>
+            </div>
+            <div class="quick-actions-grid" style="margin-top: 0;">
+                @foreach (var doc in entity.Documents)
+                {
+                    <a asp-action="DownloadDocument" asp-route-id="@doc.Id" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/download.svg');" aria-hidden="true"></span>
+                        <span>@doc.DocumentType (@doc.OriginalFileName)</span>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Administrative Decision</h2>
+        </div>
+
+        @if (Model.Status == "Approved" && enrolledStudent != null)
+        {
+            <div class="alert alert-success">
+                <span>
+                    Approved and enrolled! Student record created:
+                    <strong>@enrolledStudent.FirstName @enrolledStudent.LastName (@enrolledStudent.AdmissionNumber)</strong>
+                </span>
+                <a asp-controller="Student" asp-action="Details" asp-route-id="@enrolledStudent.Id" class="btn btn-primary btn-sm">Open Student Profile</a>
+            </div>
+        }
+        else
+        {
+            <div class="dashboard-grid">
+                <form asp-action="Approve" method="post" class="card" style="margin-bottom:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <h3 style="margin-top:0;">Approve &amp; Create Student Record</h3>
+                    <div class="form-group">
+                        <label for="approveSectionId">Assign Section</label>
+                        <select id="approveSectionId" name="sectionId">
+                            <option value="">Default / Assign Later</option>
+                            @foreach (var sec in sections)
+                            {
+                                <option value="@sec.Id">@sec.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-top:12px;">
+                        <label for="approveRemarks">Approval Remarks</label>
+                        <input id="approveRemarks" name="reviewRemarks" placeholder="Optional approval note" />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-success">Approve &amp; Enroll Student</button>
+                    </div>
+                </form>
+
+                <form asp-action="UpdateReview" method="post" class="card" style="margin-bottom:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <h3 style="margin-top:0;">Review / Reject / Request Corrections</h3>
+                    <div class="form-group">
+                        <label for="reviewStatus">Decision Status</label>
+                        <select id="reviewStatus" name="status" required>
+                            <option value="Under Review">Under Review</option>
+                            <option value="More Information Required">More Information Required</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-top:12px;">
+                        <label for="reviewRemarks">Remarks / Reason</label>
+                        <input id="reviewRemarks" name="reviewRemarks" placeholder="Required for rejection or correction requests" />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-danger">Update Status</button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+</section>

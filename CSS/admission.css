@@ -1,0 +1,125 @@
+﻿
+.public-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--background);
+}
+
+.public-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.public-header-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.public-brand img {
+    height: 36px;
+    width: auto;
+    display: block;
+}
+
+.public-nav {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.public-nav a:not(.btn) {
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.public-nav a:not(.btn):hover {
+    color: var(--accent-muted);
+}
+
+.public-main {
+    flex: 1;
+    width: 100%;
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 32px 20px;
+}
+
+.public-footer {
+    text-align: center;
+    padding: 20px;
+    color: var(--muted);
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.tracking-card,
+.confirmation-card {
+    max-width: 560px;
+    margin: 24px auto;
+}
+
+.confirmation-card {
+    text-align: center;
+}
+
+.confirmation-icon {
+    font-size: 44px;
+    color: var(--success);
+    margin-bottom: 12px;
+}
+
+.admission-container {
+    max-width: 1000px;
+    margin: auto;
+}
+
+.admission-progress {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 30px;
+}
+
+.progress-step {
+    flex: 1;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    border-bottom: 3px solid var(--border);
+    padding-bottom: 12px;
+}
+
+    .progress-step.active {
+        color: var(--accent);
+        border-color: var(--accent);
+        font-weight: 700;
+    }
+
+.document-upload {
+    padding: 24px;
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    text-align: center;
+    background: #faf9f6;
+    cursor: pointer;
+}
+
+    .document-upload:hover {
+        border-color: var(--accent);
+    }
+
+.application-number {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--primary);
+    letter-spacing: 1px;
+}

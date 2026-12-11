@@ -1,0 +1,80 @@
+@model FeeViewModel
+
+@{
+    ViewData["Title"] = "Create Fee Structure";
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Create Fee Structure</h1>
+            <p>Configure a fee amount and due date for an academic year and class.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Fees</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Create" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="FeeName">Fee Name</label>
+                    <input asp-for="FeeName" placeholder="e.g. Term 1 Tuition Fee" required />
+                    <span asp-validation-for="FeeName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Amount">Amount (₹)</label>
+                    <input asp-for="Amount" type="number" step="0.01" min="1" required />
+                    <span asp-validation-for="Amount" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year</label>
+                    <select asp-for="AcademicYearId" required>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Class</label>
+                    <select asp-for="AcademicClassId" required>
+                        <option value="">Select Class</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="DueDate">Due Date</label>
+                    <input asp-for="DueDate" type="date" required />
+                </div>
+                <div class="form-group" style="justify-content:end;">
+                    <label class="checkbox-label">
+                        <input asp-for="IsActive" type="checkbox" />
+                        <span>Active Fee Structure</span>
+                    </label>
+                </div>
+                <div class="form-group full-width">
+                    <label asp-for="Description">Description (Optional)</label>
+                    <input asp-for="Description" />
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Fee Structure</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

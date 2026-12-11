@@ -1,0 +1,174 @@
+﻿@model IEnumerable<PaymentViewModel>
+
+@{
+    ViewData["Title"] = "Payment History & Receipts";
+    var isAdmin = User.IsInRole("Admin");
+    var isStudent = User.IsInRole("Student");
+    var isParent = !isAdmin && !isStudent;
+    var parentChildren = ViewBag.ParentChildren as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+    var items = (Model ?? Array.Empty<PaymentViewModel>()).ToList();
+
+    string? search = ViewBag.Search as string;
+    string? receiptNumber = ViewBag.ReceiptNumber as string;
+    string? method = ViewBag.Method as string;
+    string? dateFrom = ViewBag.DateFrom as string;
+    string? dateTo = ViewBag.DateTo as string;
+    int? selectedStudentId = ViewBag.SelectedStudentId as int?;
+    decimal totalCollected = ViewBag.TotalCollected is decimal d ? d : 0m;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Payment History &amp; Receipts</h1>
+            <p>Search verified fee payments, inspect unique receipt numbers, export CSV summaries, and print official receipts.</p>
+        </div>
+        <div class="timetable-header-actions no-print" style="display:flex;gap:10px;flex-wrap:wrap;">
+            @if (items.Any())
+            {
+                <a asp-action="ExportCsv"
+                   asp-route-search="@search"
+                   asp-route-receiptNumber="@receiptNumber"
+                   asp-route-method="@method"
+                   asp-route-dateFrom="@dateFrom"
+                   asp-route-dateTo="@dateTo"
+                   asp-route-studentId="@selectedStudentId"
+                   class="btn btn-outline">
+                    <span class="co-icon" style="--icon-url: url('/Icons/download.svg');" aria-hidden="true"></span>
+                    <span>Export CSV</span>
+                </a>
+            }
+            @if (isAdmin)
+            {
+                <a asp-action="Record" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Record Manual Payment</span>
+                </a>
+            }
+        </div>
+    </div>
+
+    <div class="content-card no-print">
+        <form method="get" asp-action="History">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="search">Student / Admission No / Fee</label>
+                    <input id="search" name="search" value="@search" placeholder="Search name, admission no, fee..." />
+                </div>
+                <div class="form-group">
+                    <label for="receiptNumber">Receipt / Reference Number</label>
+                    <input id="receiptNumber" name="receiptNumber" value="@receiptNumber" placeholder="e.g. CO-REC-2026-" />
+                </div>
+                <div class="form-group">
+                    <label for="method">Payment Method</label>
+                    <select id="method" name="method">
+                        <option value="">All Methods</option>
+                        @foreach (var m in new[] { "Cash", "Bank Transfer", "Cheque", "POS" })
+                        {
+                            <option value="@m" selected="@(string.Equals(method, m, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@m</option>
+                        }
+                    </select>
+                </div>
+                @if (isParent && parentChildren.Any())
+                {
+                    <div class="form-group">
+                        <label for="studentId">Linked Child</label>
+                        <select id="studentId" name="studentId">
+                            <option value="">All Children</option>
+                            @foreach (var child in parentChildren)
+                            {
+                                <option value="@child.Id" selected="@(selectedStudentId == child.Id ? "selected" : null)">@child.FirstName @child.LastName</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="form-group">
+                    <label for="dateFrom">From Date</label>
+                    <input id="dateFrom" name="dateFrom" type="date" value="@dateFrom" />
+                </div>
+                <div class="form-group">
+                    <label for="dateTo">To Date</label>
+                    <input id="dateTo" name="dateTo" type="date" value="@dateTo" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="History" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">Filter Payments</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        @if (items.Any())
+        {
+            <div class="table-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#paymentsTable" placeholder="Quick filter table rows..." autocomplete="off" />
+                </div>
+                <span class="role-pill">@items.Count Payment(s) • Total Completed: ₹@totalCollected.ToString("N2")</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="paymentsTable">
+                    <thead>
+                        <tr>
+                            <th>Receipt / Ref</th>
+                            <th>Student</th>
+                            <th>Standard</th>
+                            <th>Fee</th>
+                            <th>Amount</th>
+                            <th>Method</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var payment in items)
+                        {
+                            var isCompleted = string.Equals(payment.PaymentStatus, "Completed", StringComparison.OrdinalIgnoreCase);
+                            <tr>
+                                <td>
+                                    <strong>@(payment.ReceiptNumber ?? payment.TransactionReference)</strong>
+                                    @if (!string.IsNullOrWhiteSpace(payment.ReceiptNumber))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Ref: @payment.TransactionReference</div>
+                                    }
+                                </td>
+                                <td>
+                                    <strong>@payment.StudentName</strong>
+                                    <div class="text-muted" style="font-size:12px;">@payment.StudentAdmissionNumber</div>
+                                </td>
+                                <td>@payment.ClassName</td>
+                                <td>@payment.FeeName</td>
+                                <td><strong>₹@payment.Amount.ToString("N2")</strong></td>
+                                <td>@payment.PaymentMethod</td>
+                                <td>@payment.PaymentDate.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                <td><span class="status-badge @(isCompleted ? "badge-success" : "badge-warning")">@payment.PaymentStatus</span></td>
+                                <td>
+                                    @if (isCompleted)
+                                    {
+                                        <a asp-action="Receipt" asp-route-id="@payment.Id" class="btn btn-outline btn-sm">View Receipt</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted" style="font-size:12px;">Unavailable</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-payments.webp" alt="No payment records" />
+                <h3>No payment records available</h3>
+                <p>Verified fee payment receipts and transaction histories matching your filter will appear here.</p>
+            </div>
+        }
+    </div>
+</section>

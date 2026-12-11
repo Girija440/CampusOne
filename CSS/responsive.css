@@ -1,0 +1,123 @@
+﻿@media (max-width: 1100px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .details-grid,
+    .student-details-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        transform: translateX(-100%);
+        width: 260px;
+    }
+
+    .sidebar.open {
+        transform: translateX(0);
+    }
+
+    .sidebar-overlay.active {
+        display: block;
+    }
+
+    .main-content,
+    .app-layout.sidebar-collapsed .main-content {
+        margin-left: 0;
+    }
+
+    .content-wrapper {
+        padding: 18px 16px;
+    }
+
+    .topbar {
+        padding: 0 16px;
+    }
+
+    .topbar-breadcrumb {
+        display: none;
+    }
+
+    .welcome-banner,
+    .page-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .dashboard-meta {
+        text-align: left;
+    }
+
+    .user-name {
+        max-width: 120px;
+    }
+
+    .content-grid,
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .auth-card-logo {
+        display: inline-block;
+    }
+
+    .details-grid,
+    .student-details-grid,
+    .attendance-summary {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .page-title,
+    .page-heading h1,
+    .welcome-copy h1 {
+        font-size: 21px;
+    }
+
+    .card,
+    .content-card,
+    .welcome-banner {
+        padding: 16px;
+    }
+
+    .auth-page {
+        padding: 20px 14px;
+    }
+
+    .auth-card {
+        padding: 24px 18px;
+    }
+
+    .user-info {
+        display: none;
+    }
+
+    .user-profile-trigger {
+        padding: 4px;
+    }
+
+    .form-actions {
+        flex-direction: column;
+    }
+
+    .form-actions .btn,
+    .form-actions .btn-primary,
+    .form-actions .btn-secondary {
+        width: 100%;
+    }
+}

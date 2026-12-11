@@ -1,0 +1,79 @@
+@model ParentViewModel
+
+@{
+    ViewData["Title"] = "Add Parent";
+    var students = ViewBag.Students as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Add Parent / Guardian</h1>
+            <p>Create a parent profile, optionally link an existing student, and provision a Parent portal account.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Parents</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Create" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="FullName">Full Name</label>
+                    <input asp-for="FullName" required />
+                    <span asp-validation-for="FullName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Mobile">Mobile Number</label>
+                    <input asp-for="Mobile" required data-validate-mobile />
+                    <span asp-validation-for="Mobile" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Email">Email Address</label>
+                    <input asp-for="Email" type="email" />
+                    <span asp-validation-for="Email" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Occupation">Occupation</label>
+                    <input asp-for="Occupation" />
+                </div>
+                <div class="form-group">
+                    <label asp-for="TemporaryPassword">Temporary Password (Optional)</label>
+                    <div class="password-input-wrap">
+                        <input asp-for="TemporaryPassword" type="password" class="form-control" placeholder="Provide to create Parent Identity login" />
+                        <button type="button" class="password-toggle" data-toggle-password="TemporaryPassword" aria-label="Show password">
+                            <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                    <span asp-validation-for="TemporaryPassword" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="StudentId">Link Student (Optional)</label>
+                    <select asp-for="StudentId">
+                        <option value="">-- Link later --</option>
+                        @foreach (var s in students)
+                        {
+                            <option value="@s.Id">@s.FirstName @s.LastName (@s.AdmissionNumber - @(s.AcademicClass?.Name ?? ""))</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Relationship">Relationship</label>
+                    <input asp-for="Relationship" placeholder="Father / Mother / Guardian" />
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Parent</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

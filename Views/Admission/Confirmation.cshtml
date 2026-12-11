@@ -1,0 +1,38 @@
+﻿@{
+    ViewData["Title"] = "Application Submitted";
+    Layout = User.Identity?.IsAuthenticated == true ? "_Layout" : "_PublicLayout";
+}
+
+<section class="confirmation-page">
+    <div class="content-card confirmation-card">
+        <div class="empty-state-card" style="padding: 12px 0 8px;">
+            <img src="~/Images/success-illustration.webp" alt="Application submitted" />
+        </div>
+
+        <h1>Application Submitted</h1>
+        <p class="text-muted">
+            Your admission application has been saved to CampusOne. Save both your Application Number and Tracking Token below to check status updates.
+        </p>
+
+        @if (ViewBag.ApplicationNumber != null)
+        {
+            <div class="application-number" style="margin: 18px 0;">
+                <span class="section-label">Application Number</span>
+                <h2>@ViewBag.ApplicationNumber</h2>
+                @if (ViewBag.TrackingToken != null)
+                {
+                    <p style="margin-top:8px;">Tracking Token: <strong>@ViewBag.TrackingToken</strong></p>
+                }
+            </div>
+        }
+
+        <a asp-controller="Admission"
+           asp-action="Track"
+           asp-route-applicationNumber="@ViewBag.ApplicationNumber"
+           asp-route-trackingToken="@ViewBag.TrackingToken"
+           class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+            <span>Track Application Status</span>
+        </a>
+    </div>
+</section>

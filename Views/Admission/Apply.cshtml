@@ -1,0 +1,255 @@
+﻿@model AdmissionViewModel
+
+@{
+    ViewData["Title"] = "Student Admission";
+    Layout = User.Identity?.IsAuthenticated == true ? "_Layout" : "_PublicLayout";
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.AcademicClasses as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+}
+
+<section class="admission-page">
+
+    <div class="page-heading">
+        <div>
+            <span class="section-label">CAMPUSONE ADMISSIONS</span>
+            <h1>Student Admission Application</h1>
+            <p>Complete the form below to apply for admission.</p>
+        </div>
+    </div>
+
+    <form asp-controller="Admission"
+          asp-action="Apply"
+          method="post"
+          id="admissionForm"
+          enctype="multipart/form-data">
+
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly"
+             class="validation-summary"></div>
+
+        <div class="content-card">
+            <h2>01. Student Information</h2>
+
+            <div class="form-grid">
+
+                <div class="form-group">
+                    <label asp-for="FirstName">First Name</label>
+                    <input asp-for="FirstName" placeholder="First name" />
+                    <span asp-validation-for="FirstName"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="LastName">Last Name</label>
+                    <input asp-for="LastName" placeholder="Last name" />
+                    <span asp-validation-for="LastName"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="DateOfBirth">Date of Birth</label>
+                    <input asp-for="DateOfBirth" type="date" />
+                    <span asp-validation-for="DateOfBirth"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Gender">Gender</label>
+                    <select asp-for="Gender">
+                        <option value="">Select gender</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <span asp-validation-for="Gender"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Nationality">Nationality</label>
+                    <input asp-for="Nationality" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="BloodGroup">Blood Group</label>
+                    <select asp-for="BloodGroup">
+                        <option value="">Select blood group</option>
+                        <option>A+</option>
+                        <option>A-</option>
+                        <option>B+</option>
+                        <option>B-</option>
+                        <option>O+</option>
+                        <option>O-</option>
+                        <option>AB+</option>
+                        <option>AB-</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year</label>
+                    <select asp-for="AcademicYearId" required>
+                        <option value="">Select Academic Year</option>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicYearId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Applying Class</label>
+                    <select asp-for="AcademicClassId" required>
+                        <option value="">Select Applying Class</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id">@c.Name (@(c.AcademicYear?.Name ?? "-"))</option>
+                        }
+                    </select>
+                    <span asp-validation-for="AcademicClassId" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="PreviousSchool">Previous School</label>
+                    <input asp-for="PreviousSchool" />
+                </div>
+
+            </div>
+        </div>
+
+        <div class="content-card">
+            <h2>02. Parent / Guardian Information</h2>
+
+            <div class="form-grid">
+
+                <div class="form-group">
+                    <label asp-for="GuardianName">Guardian Name</label>
+                    <input asp-for="GuardianName" />
+                    <span asp-validation-for="GuardianName"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="GuardianRelationship">Relationship</label>
+                    <input asp-for="GuardianRelationship"
+                           placeholder="Father / Mother / Guardian" />
+                    <span asp-validation-for="GuardianRelationship"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="GuardianMobile">Mobile Number</label>
+                    <input asp-for="GuardianMobile" type="tel" />
+                    <span asp-validation-for="GuardianMobile"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AlternateMobile">Alternate Mobile</label>
+                    <input asp-for="AlternateMobile" type="tel" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="GuardianEmail">Email</label>
+                    <input asp-for="GuardianEmail" type="email" />
+                    <span asp-validation-for="GuardianEmail"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="GuardianOccupation">Occupation</label>
+                    <input asp-for="GuardianOccupation" />
+                </div>
+
+            </div>
+        </div>
+
+        <div class="content-card">
+            <h2>03. Address Information</h2>
+
+            <div class="form-grid">
+
+                <div class="form-group">
+                    <label asp-for="Street">Street</label>
+                    <input asp-for="Street" />
+                    <span asp-validation-for="Street"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Locality">Locality</label>
+                    <input asp-for="Locality" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="City">City</label>
+                    <input asp-for="City" />
+                    <span asp-validation-for="City"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="District">District</label>
+                    <input asp-for="District" />
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="State">State</label>
+                    <input asp-for="State" />
+                    <span asp-validation-for="State"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="PinCode">PIN Code</label>
+                    <input asp-for="PinCode" />
+                    <span asp-validation-for="PinCode"></span>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="content-card">
+            <h2>04. Upload Documents</h2>
+
+            <div class="form-grid">
+
+                <div class="form-group">
+                    <label asp-for="StudentPhoto">Student Photo</label>
+                    <input asp-for="StudentPhoto" type="file"
+                           class="admission-file-input"
+                           accept=".jpg,.jpeg,.png" />
+                    <span asp-validation-for="StudentPhoto" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="BirthCertificate">Birth Certificate</label>
+                    <input asp-for="BirthCertificate" type="file"
+                           class="admission-file-input"
+                           accept=".pdf,.jpg,.jpeg,.png" />
+                    <span asp-validation-for="BirthCertificate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="TransferCertificate">Transfer Certificate</label>
+                    <input asp-for="TransferCertificate" type="file"
+                           class="admission-file-input"
+                           accept=".pdf,.jpg,.jpeg,.png" />
+                    <span asp-validation-for="TransferCertificate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicRecords">Academic Records</label>
+                    <input asp-for="AcademicRecords" type="file"
+                           class="admission-file-input"
+                           accept=".pdf,.jpg,.jpeg,.png" />
+                    <span asp-validation-for="AcademicRecords" class="text-danger"></span>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/check.svg');" aria-hidden="true"></span>
+                <span>Submit Application</span>
+            </button>
+        </div>
+
+    </form>
+
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

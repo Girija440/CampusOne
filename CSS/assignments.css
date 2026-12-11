@@ -1,0 +1,90 @@
+.assignment-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 22px;
+}
+
+.assignment-stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    border-top: 3px solid var(--royal-purple);
+}
+
+.assignment-stat-card.stat-submitted {
+    border-top-color: var(--info);
+}
+
+.assignment-stat-card.stat-overdue {
+    border-top-color: var(--danger);
+}
+
+.assignment-stat-card.stat-evaluated {
+    border-top-color: var(--success);
+}
+
+.assignment-stat-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.assignment-stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-top: 6px;
+}
+
+.assignment-instructions {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--royal-purple);
+    border-radius: 8px;
+    padding: 16px 18px;
+    white-space: pre-wrap;
+    color: var(--text);
+    line-height: 1.6;
+}
+
+.assignment-file-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-top: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+}
+
+.assignment-eval-form {
+    display: grid;
+    grid-template-columns: 120px 1fr auto;
+    gap: 8px;
+    align-items: center;
+}
+
+@media (max-width: 992px) {
+    .assignment-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .assignment-eval-form {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 576px) {
+    .assignment-stats-grid {
+        grid-template-columns: 1fr;
+    }
+}
+

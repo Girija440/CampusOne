@@ -1,0 +1,173 @@
+﻿@model IEnumerable<StudentViewModel>
+
+@{
+    ViewData["Title"] = "Students";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    string? searchVal = ViewBag.Search as string;
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+    int? selectedSectionId = ViewBag.SelectedSectionId as int?;
+    int? selectedGroupId = ViewBag.SelectedGroupId as int?;
+    string? selectedStatus = ViewBag.SelectedStatus as string;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Students</h1>
+            <p>View and manage enrolled student records across 1st to 12th Standard.</p>
+        </div>
+
+        <a asp-action="Create" class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+            <span>Add Student</span>
+        </a>
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Index" class="table-toolbar" style="gap:10px;flex-wrap:wrap;align-items:center;">
+            <div class="search-input-wrap" style="flex:1;min-width:210px;">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" id="studentSearch" name="search" value="@searchVal" placeholder="Search by name, admission no., or parent..." autocomplete="off" />
+            </div>
+
+            <select name="classId" data-filter-class aria-label="Filter by Standard" style="max-width:190px;">
+                <option value="">All Standards</option>
+                @foreach (var c in classes)
+                {
+                    <option value="@c.Id"
+                            data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")"
+                            selected="@(selectedClassId == c.Id ? "selected" : null)">
+                        @c.Name
+                    </option>
+                }
+            </select>
+
+            <select name="groupId" data-filter-group aria-label="Filter by Stream" style="max-width:190px;">
+                <option value="">All Streams</option>
+                @foreach (var g in groups)
+                {
+                    <option value="@g.Id"
+                            data-class-id="@g.AcademicClassId"
+                            selected="@(selectedGroupId == g.Id ? "selected" : null)">
+                        @g.AcademicClass?.Name – @g.Name
+                    </option>
+                }
+            </select>
+
+            <select name="sectionId" data-filter-section aria-label="Filter by Section" style="max-width:190px;">
+                <option value="">All Sections</option>
+                @foreach (var s in sections)
+                {
+                    var label = s.AcademicGroup != null
+                        ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                        : $"{s.AcademicClass?.Name} – {s.Name}";
+                    <option value="@s.Id"
+                            data-class-id="@s.AcademicClassId"
+                            data-group-id="@s.AcademicGroupId"
+                            selected="@(selectedSectionId == s.Id ? "selected" : null)">
+                        @label
+                    </option>
+                }
+            </select>
+
+            <select id="studentStatusFilter" name="status" aria-label="Filter by status" style="max-width:150px;">
+                <option value="">All Statuses</option>
+                <option value="active" selected="@(selectedStatus == "active" ? "selected" : null)">Active</option>
+                <option value="inactive" selected="@(selectedStatus == "inactive" ? "selected" : null)">Inactive</option>
+            </select>
+
+            <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+            @if (!string.IsNullOrWhiteSpace(searchVal) || selectedClassId.HasValue || selectedSectionId.HasValue || selectedGroupId.HasValue || !string.IsNullOrWhiteSpace(selectedStatus))
+            {
+                <a asp-action="Index" class="btn btn-outline btn-sm">Reset</a>
+            }
+        </form>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="studentTable">
+                    <thead>
+                        <tr>
+                            <th>Admission No.</th>
+                            <th>Student Name</th>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Class Teacher</th>
+                            <th>Parent</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var student in Model)
+                        {
+                            var statusText = student.IsActive ? "Active" : "Inactive";
+                            <tr data-status="@statusText.ToLowerInvariant()">
+                                <td><strong>@student.AdmissionNumber</strong></td>
+                                <td><strong>@student.FirstName @student.LastName</strong></td>
+                                <td>@student.ClassName</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(student.GroupName))
+                                    {
+                                        <span class="status-badge badge-info">@student.GroupName</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td><span class="status-badge badge-neutral">@student.SectionName</span></td>
+                                <td>@student.ClassTeacherName</td>
+                                <td>@student.ParentName</td>
+                                <td>
+                                    <span class="status-badge @(student.IsActive ? "badge-success" : "badge-neutral")">
+                                        @statusText
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="Details"
+                                       asp-route-id="@student.Id"
+                                       class="btn btn-outline btn-sm">
+                                        <span class="co-icon" style="--icon-url: url('/Icons/view-details.svg');" aria-hidden="true"></span>
+                                        <span>View</span>
+                                    </a>
+                                    @if (User.IsInRole("Admin"))
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@student.Id" class="btn btn-secondary btn-sm">Edit</a>
+                                        <form asp-action="ToggleActive" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@student.Id" />
+                                            <button type="submit" class="btn @(student.IsActive ? "btn-danger" : "btn-success") btn-sm">
+                                                @(student.IsActive ? "Deactivate" : "Activate")
+                                            </button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-students.webp" alt="No students" />
+                <h3>No student records match your filter</h3>
+                <p>Adjust your search filters above or enroll a new student in CampusOne.</p>
+                <a asp-action="Create" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Add Student</span>
+                </a>
+            </div>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/Script/student.js"></script>
+}

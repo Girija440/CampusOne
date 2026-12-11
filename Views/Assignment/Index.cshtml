@@ -1,0 +1,253 @@
+@model AssignmentIndexViewModel
+
+@{
+    ViewData["Title"] = "Homework & Assignments";
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var isStudent = User.IsInRole("Student");
+    var isParent = !isAdmin && !isTeacher && !isStudent;
+
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    var parentChildren = ViewBag.ParentChildren as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/assignments.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Homework &amp; Assignments</h1>
+            <p>
+                @(isAdmin
+                    ? "Monitor homework assignments, submission progress, and evaluations across the school."
+                    : isTeacher
+                        ? "Create homework assignments, review student uploads, and award marks and feedback."
+                        : isStudent
+                            ? "View your class homework, download study resources, submit work, and check teacher feedback."
+                            : "Track homework due dates, submission status, and teacher evaluations for your children.")
+            </p>
+        </div>
+        @if (isAdmin || isTeacher)
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                <span>Create Assignment</span>
+            </a>
+        }
+    </div>
+
+    <div class="assignment-stats-grid">
+        <div class="assignment-stat-card">
+            <div class="assignment-stat-label">Pending</div>
+            <div class="assignment-stat-value">@Model.PendingCount</div>
+        </div>
+        <div class="assignment-stat-card stat-submitted">
+            <div class="assignment-stat-label">Submitted</div>
+            <div class="assignment-stat-value">@Model.SubmittedCount</div>
+        </div>
+        <div class="assignment-stat-card stat-overdue">
+            <div class="assignment-stat-label">Overdue</div>
+            <div class="assignment-stat-value">@Model.OverdueCount</div>
+        </div>
+        <div class="assignment-stat-card stat-evaluated">
+            <div class="assignment-stat-label">Evaluated</div>
+            <div class="assignment-stat-value">@Model.EvaluatedCount</div>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="Index">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="academicYearId">Academic Year</label>
+                    <select id="academicYearId" name="academicYearId" data-filter-year>
+                        <option value="">All Years</option>
+                        @foreach (var y in academicYears)
+                        {
+                            <option value="@y.Id" selected="@(Model.SelectedAcademicYearId == y.Id ? "selected" : null)">@y.Name@(y.IsCurrent ? " (Current)" : "")</option>
+                        }
+                    </select>
+                </div>
+
+                @if (isAdmin || isTeacher)
+                {
+                    <div class="form-group">
+                        <label for="classId">Standard</label>
+                        <select id="classId" name="classId" data-filter-class>
+                            <option value="">All Standards</option>
+                            @foreach (var c in classes)
+                            {
+                                <option value="@c.Id" data-year-id="@c.AcademicYearId" selected="@(Model.SelectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="sectionId">Section</label>
+                        <select id="sectionId" name="sectionId" data-filter-section>
+                            <option value="">All Sections</option>
+                            @foreach (var s in sections)
+                            {
+                                var secLabel = s.AcademicGroup != null ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}" : $"{s.AcademicClass?.Name} – {s.Name}";
+                                <option value="@s.Id" data-class-id="@s.AcademicClassId" selected="@(Model.SelectedSectionId == s.Id ? "selected" : null)">@secLabel</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (isParent && parentChildren.Any())
+                {
+                    <div class="form-group">
+                        <label for="studentId">Linked Child</label>
+                        <select id="studentId" name="studentId" data-auto-submit>
+                            <option value="">All Children</option>
+                            @foreach (var child in parentChildren)
+                            {
+                                <option value="@child.Id" selected="@(Model.SelectedStudentId == child.Id ? "selected" : null)">@child.FirstName @child.LastName (@(child.AcademicClass?.Name ?? "-"))</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="form-group">
+                    <label for="subjectId">Subject</label>
+                    <select id="subjectId" name="subjectId" data-filter-subject>
+                        <option value="">All Subjects</option>
+                        @foreach (var sub in subjects)
+                        {
+                            <option value="@sub.Id" data-class-id="@sub.AcademicClassId" selected="@(Model.SelectedSubjectId == sub.Id ? "selected" : null)">@sub.AcademicClass?.Name – @sub.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="status">Status</label>
+                    <select id="status" name="status">
+                        <option value="">All Statuses</option>
+                        @foreach (var st in new[] { "Pending", "Submitted", "Overdue", "Evaluated", "Inactive" })
+                        {
+                            <option value="@st" selected="@(string.Equals(Model.SelectedStatus, st, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@st</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">Filter Assignments</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        @if (Model.Items.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#assignmentsTable" placeholder="Search by title, subject, teacher, or standard..." autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="assignmentsTable">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            @if (isParent)
+                            {
+                                <th>Student</th>
+                            }
+                            <th>Standard &amp; Section</th>
+                            <th>Subject</th>
+                            <th>Teacher</th>
+                            <th>Due Date</th>
+                            <th>@(isAdmin || isTeacher ? "Submissions" : "Score / Status")</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            var badgeClass = item.DisplayStatus switch
+                            {
+                                "Evaluated" => "badge-success",
+                                "Submitted" => "badge-info",
+                                "Overdue" => "badge-danger",
+                                "Inactive" => "badge-neutral",
+                                _ => "badge-warning"
+                            };
+                            <tr>
+                                <td>
+                                    <strong>@item.Title</strong>
+                                    @if (item.HasAttachment)
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Includes attachment</div>
+                                    }
+                                </td>
+                                @if (isParent)
+                                {
+                                    <td>@(item.StudentName ?? "-")</td>
+                                }
+                                <td>
+                                    <strong>@item.ClassName</strong>
+                                    <div class="text-muted" style="font-size:12px;">@item.SectionName</div>
+                                </td>
+                                <td>@item.SubjectName</td>
+                                <td>@item.TeacherName</td>
+                                <td>
+                                    @item.DueDate.ToString("dd MMM yyyy")
+                                    <div class="text-muted" style="font-size:12px;">Assigned @item.AssignedDate.ToString("dd MMM")</div>
+                                </td>
+                                <td>
+                                    @if (isAdmin || isTeacher)
+                                    {
+                                        <span><strong>@item.SubmittedCount</strong> / @item.TotalEligibleStudents submitted</span>
+                                        <div class="text-muted" style="font-size:12px;">@item.EvaluatedCount evaluated</div>
+                                    }
+                                    else if (item.MarksObtained.HasValue)
+                                    {
+                                        <strong>@item.MarksObtained.Value.ToString("0.##") / @item.MaxMarks.ToString("0.##")</strong>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Max @item.MaxMarks.ToString("0.##")</span>
+                                    }
+                                </td>
+                                <td><span class="status-badge @badgeClass">@item.DisplayStatus</span></td>
+                                <td class="table-actions">
+                                    <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-outline btn-sm">View</a>
+                                    @if (isAdmin || isTeacher)
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline btn-sm">Edit</a>
+                                        <form asp-action="ToggleActive" method="post" onsubmit="return confirm('@(item.IsActive ? "Deactivate" : "Reactivate") this assignment?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-secondary btn-sm">@(item.IsActive ? "Deactivate" : "Activate")</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No assignments" />
+                <h3>No homework or assignments found</h3>
+                <p>@(isAdmin || isTeacher ? "Create a new assignment for your class using the button above." : "No assignments match your class or selected filter right now.")</p>
+            </div>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/Script/assignments.js"></script>
+}
+

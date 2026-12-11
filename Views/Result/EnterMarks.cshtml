@@ -1,0 +1,118 @@
+@model List<ResultViewModel>
+
+@{
+    ViewData["Title"] = "Enter Marks";
+    var isAdmin = User.IsInRole("Admin");
+    var exams = ViewBag.Exams as IEnumerable<CampusOne.Models.Exam> ?? Array.Empty<CampusOne.Models.Exam>();
+    int? selectedExamId = ViewBag.SelectedExamId as int?;
+    int? selectedExamSubjectId = ViewBag.SelectedExamSubjectId as int?;
+    var allowedSubjectIds = ViewBag.AllowedSubjectIds as List<int> ?? new List<int>();
+    var chosenExamSubject = ViewBag.ChosenExamSubject as CampusOne.Models.ExamSubject;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Enter Examination Marks</h1>
+            <p>Select an examination subject paper to enter or update student scores.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Results</a>
+    </div>
+
+    <div class="content-card">
+        <form method="get" asp-action="EnterMarks">
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label for="examSubjectId">Examination &amp; Subject Paper</label>
+                    <select id="examSubjectId" name="examSubjectId" data-auto-submit>
+                        <option value="">-- Select Examination Subject Paper --</option>
+                        @foreach (var exam in exams)
+                        {
+                            foreach (var es in exam.ExamSubjects)
+                            {
+                                if (!isAdmin && !allowedSubjectIds.Contains(es.SubjectId)) { continue; }
+                                var examScope = exam.AcademicGroup != null
+                                    ? $"{exam.AcademicClass?.Name} – {exam.AcademicGroup.Name}"
+                                    : $"{exam.AcademicClass?.Name ?? "-"}";
+                                <option value="@es.Id" selected="@(selectedExamSubjectId == es.Id ? "selected" : null)">
+                                    @exam.ExamName (@examScope) — @(es.Subject?.Name ?? "Subject") [Max: @es.MaximumMarks, Pass: @es.PassingMarks]
+                                </option>
+                            }
+                        }
+                    </select>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    @if (chosenExamSubject != null)
+    {
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>
+                    @chosenExamSubject.Exam?.ExamName — @chosenExamSubject.Subject?.Name
+                    (Max: @chosenExamSubject.MaximumMarks, Pass: @chosenExamSubject.PassingMarks)
+                </h2>
+            </div>
+
+            @if (Model.Any())
+            {
+                <form asp-action="SaveMarks" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="examId" value="@chosenExamSubject.ExamId" />
+                    <input type="hidden" name="examSubjectId" value="@chosenExamSubject.Id" />
+
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Admission No.</th>
+                                    <th>Student Name</th>
+                                    <th>Obtained Marks (0 – @chosenExamSubject.MaximumMarks)</th>
+                                    <th>Current Grade</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in Model)
+                                {
+                                    <tr>
+                                        <td>
+                                            <strong>@row.AdmissionNumber</strong>
+                                            <input type="hidden" name="studentIds" value="@row.StudentId" />
+                                        </td>
+                                        <td>@row.StudentName</td>
+                                        <td>
+                                            <input type="number"
+                                                   name="obtainedMarks"
+                                                   value="@row.ObtainedMarks"
+                                                   min="0"
+                                                   max="@chosenExamSubject.MaximumMarks"
+                                                   step="0.5"
+                                                   required
+                                                   style="max-width: 130px;" />
+                                        </td>
+                                        <td>@(string.IsNullOrEmpty(row.Grade) ? "-" : row.Grade)</td>
+                                        <td>
+                                            <input type="text" name="remarks" value="@row.Remarks" placeholder="Optional remarks" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" name="submitAction" value="draft" class="btn btn-outline">Save Draft</button>
+                        <button type="submit" name="submitAction" value="submit" class="btn btn-primary">Save &amp; Submit Marks</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <p class="text-muted">No active students are enrolled in this examination's class yet.</p>
+            }
+        </div>
+    }
+</section>
+

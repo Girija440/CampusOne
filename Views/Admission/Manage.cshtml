@@ -1,0 +1,93 @@
+﻿@model IEnumerable<AdmissionViewModel>
+
+@{
+    ViewData["Title"] = "Manage Admissions";
+    string selectedStatus = ViewBag.SelectedStatus?.ToString() ?? "All";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/admission.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Admission Applications</h1>
+            <p>Review applications, inspect documents, approve admissions, and enroll students.</p>
+        </div>
+
+        <a asp-controller="Admission" asp-action="Apply" class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+            <span>New Application</span>
+        </a>
+    </div>
+
+    <div class="content-card">
+        <div class="table-toolbar">
+            <div class="search-input-wrap">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" data-table-search="#admissionTable" placeholder="Search by application no., student, or guardian..." autocomplete="off" />
+            </div>
+
+            <form method="get" asp-action="Manage" class="inline-form">
+                <select name="status" data-auto-submit aria-label="Filter by admission status">
+                    @foreach (var st in new[] { "All", "Submitted", "Under Review", "More Information Required", "Approved", "Rejected" })
+                    {
+                        <option value="@st" selected="@(selectedStatus == st ? "selected" : null)">@st</option>
+                    }
+                </select>
+            </form>
+        </div>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="admissionTable">
+                    <thead>
+                        <tr>
+                            <th>Application No.</th>
+                            <th>Student Name</th>
+                            <th>Guardian</th>
+                            <th>Mobile</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var admission in Model)
+                        {
+                            var badgeClass = admission.Status?.ToLowerInvariant() switch
+                            {
+                                "approved" => "badge-success",
+                                "rejected" => "badge-danger",
+                                _ => "badge-warning"
+                            };
+                            <tr>
+                                <td><strong>@admission.ApplicationNumber</strong></td>
+                                <td>@admission.FirstName @admission.LastName</td>
+                                <td>@admission.GuardianName</td>
+                                <td>@admission.GuardianMobile</td>
+                                <td><span class="status-badge @badgeClass">@admission.Status</span></td>
+                                <td>
+                                    <a asp-controller="Admission" asp-action="Details" asp-route-id="@admission.Id" class="btn btn-outline btn-sm">
+                                        <span class="co-icon" style="--icon-url: url('/Icons/view-details.svg');" aria-hidden="true"></span>
+                                        <span>Review &amp; Decide</span>
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-admissions.webp" alt="No admission applications" />
+                <h3>No matching admission applications</h3>
+                <p>Applications submitted through the portal will appear here for administrative review.</p>
+                <a asp-controller="Admission" asp-action="Apply" class="btn btn-primary">Open Admission Form</a>
+            </div>
+        }
+    </div>
+</section>

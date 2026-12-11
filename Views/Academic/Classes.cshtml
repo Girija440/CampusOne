@@ -1,0 +1,150 @@
+﻿@model IEnumerable<CampusOne.Models.AcademicClass>
+
+@{
+    ViewData["Title"] = "Standards & Classes";
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Standards &amp; Classes</h1>
+            <p>Manage school standards from 1st Standard to 12th Standard and link them to academic years.</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-action="AcademicYears" class="btn btn-outline">Academic Years</a>
+            <a asp-action="Sections" class="btn btn-outline">Sections</a>
+            <a asp-action="Groups" class="btn btn-outline">Streams / Groups</a>
+            <a asp-action="Subjects" class="btn btn-outline">Subjects</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Add New Standard</h2>
+        </div>
+        <form asp-action="CreateClass" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="className">Standard Name</label>
+                    <input id="className" name="name" type="text" placeholder="e.g. 1st Standard" required />
+                </div>
+                <div class="form-group">
+                    <label for="academicYearId">Academic Year</label>
+                    <select id="academicYearId" name="academicYearId" required>
+                        <option value="">Select Academic Year</option>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Name @(y.IsCurrent ? "(Current)" : "")</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="displayOrder">Sort Order (1–12)</label>
+                    <input id="displayOrder" name="displayOrder" type="number" min="1" max="99" value="1" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+                    <label class="checkbox-inline" for="isHigherSecondary">
+                        <input id="isHigherSecondary" name="isHigherSecondary" type="checkbox" value="true" />
+                        <span>Higher Secondary (Supports Streams / Groups)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Create Standard</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Configured Standards</h2>
+        </div>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#classesTable" placeholder="Search standards..." autocomplete="off" />
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table" id="classesTable">
+                    <thead>
+                        <tr>
+                            <th>Order</th>
+                            <th>Standard</th>
+                            <th>Academic Year</th>
+                            <th>Structure</th>
+                            <th>Sections</th>
+                            <th>Subjects</th>
+                            <th>Students</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model)
+                        {
+                            <tr>
+                                <td>@(c.DisplayOrder > 0 ? c.DisplayOrder.ToString() : "-")</td>
+                                <td>
+                                    <strong>@c.Name</strong>
+                                    @if (c.IsHigherSecondary)
+                                    {
+                                        <span class="status-badge badge-info" style="margin-left:6px;">Higher Secondary</span>
+                                    }
+                                </td>
+                                <td>@(c.AcademicYear?.Name ?? "-")</td>
+                                <td>
+                                    @if (c.IsHigherSecondary)
+                                    {
+                                        <span>@c.AcademicGroups.Count(g => g.IsActive) Stream(s)</span>
+                                    }
+                                    else
+                                    {
+                                        <span>General</span>
+                                    }
+                                </td>
+                                <td><a asp-action="Sections" asp-route-classId="@c.Id">@c.Sections.Count(s => s.IsActive)</a></td>
+                                <td><a asp-action="Subjects" asp-route-classId="@c.Id">@c.Subjects.Count(s => s.IsActive)</a></td>
+                                <td>@c.Students.Count(s => s.IsActive)</td>
+                                <td>
+                                    <span class="status-badge @(c.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(c.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="EditClass" asp-route-id="@c.Id" class="btn btn-secondary btn-sm">Edit</a>
+                                    <form asp-action="ToggleClassActive" method="post" style="display:inline;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <button type="submit" class="btn btn-outline btn-sm">@(c.IsActive ? "Deactivate" : "Activate")</button>
+                                    </form>
+                                    <form asp-action="DeleteClass" method="post" onsubmit="return confirm('Delete standard @c.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No classes created" />
+                <h3>No standards configured yet</h3>
+                <p>Add your first academic standard above to get started.</p>
+            </div>
+        }
+    </div>
+</section>

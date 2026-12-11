@@ -1,0 +1,139 @@
+﻿@using CampusOne.Interfaces
+@using CampusOne.Models
+@using Microsoft.AspNetCore.Identity
+@inject INotificationService NotificationService
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+    var title = ViewData["Title"]?.ToString() ?? "Dashboard";
+    var userEmail = User.Identity?.Name ?? "User";
+    var currentUserId = UserManager.GetUserId(User);
+
+    var unreadCount = !string.IsNullOrEmpty(currentUserId)
+        ? await NotificationService.GetUnreadCountAsync(currentUserId)
+        : 0;
+    var recentNotifications = !string.IsNullOrEmpty(currentUserId)
+        ? (await NotificationService.GetRecentUserNotificationsAsync(currentUserId, 5)).ToList()
+        : new List<Notification>();
+
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var isStudent = User.IsInRole("Student");
+    var roleText = isAdmin
+        ? "Administrator"
+        : isTeacher
+            ? "Teacher"
+            : isStudent
+                ? "Student"
+                : "Parent";
+
+    var avatarPath = isAdmin
+        ? "~/Images/admin-placeholder.webp"
+        : isTeacher
+            ? "~/Images/teacher-placeholder.webp"
+            : isStudent
+                ? "~/Images/student-placeholder.webp"
+                : "~/Images/parent-placeholder.webp";
+}
+
+<header class="topbar no-print">
+    <div class="topbar-left">
+        <button id="sidebarToggle"
+                type="button"
+                class="sidebar-toggle"
+                aria-label="Toggle navigation"
+                title="Toggle sidebar">
+            <span class="co-icon" style="--icon-url: url('/Icons/menu.svg');" aria-hidden="true"></span>
+        </button>
+
+        <div class="topbar-title-group">
+            <h1 class="topbar-title">@title</h1>
+            <span class="topbar-breadcrumb">Academic Year 2026–2027</span>
+        </div>
+    </div>
+
+    <div class="topbar-right">
+        <div class="notif-menu-wrap">
+            <button type="button"
+                    class="topbar-icon-btn notif-bell-btn"
+                    data-dropdown-toggle="notificationDropdown"
+                    aria-expanded="false"
+                    aria-label="Notifications"
+                    title="Notifications">
+                <span class="co-icon" style="--icon-url: url('/Icons/notifications.svg');" aria-hidden="true"></span>
+                <span class="notif-badge @(unreadCount == 0 ? "is-hidden" : "")" id="headerNotifBadge">@(unreadCount > 99 ? "99+" : unreadCount.ToString())</span>
+            </button>
+
+            <div class="dropdown-menu notif-dropdown" id="notificationDropdown">
+                <div class="notif-dropdown-header">
+                    <strong>Notifications</strong>
+                    @if (unreadCount > 0)
+                    {
+                        <form asp-controller="Notification" asp-action="MarkAllRead" method="post" style="margin:0;">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="notif-mark-all-link">Mark all read</button>
+                        </form>
+                    }
+                </div>
+
+                <div class="notif-dropdown-list" id="headerNotifList">
+                    @if (recentNotifications.Any())
+                    {
+                        @foreach (var n in recentNotifications)
+                        {
+                            var safeLink = NotificationService.NormalizeSafeLocalLink(n.LinkUrl) ?? "/Notification";
+                            <a href="@safeLink" class="notif-dropdown-item @(n.IsRead ? "" : "unread")">
+                                <div class="notif-dropdown-title">@n.Title</div>
+                                <div class="notif-dropdown-msg">@n.Message</div>
+                                <div class="notif-dropdown-time">@n.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt") • @(n.IsRead ? "Read" : "Unread")</div>
+                            </a>
+                        }
+                    }
+                    else
+                    {
+                        <div class="notif-dropdown-empty">No notifications waiting for your attention.</div>
+                    }
+                </div>
+
+                <div class="dropdown-divider"></div>
+                <a asp-controller="Notification" asp-action="Index" class="dropdown-item" style="justify-content:center;color:var(--royal-purple);font-weight:600;">
+                    View All Notifications
+                </a>
+            </div>
+        </div>
+
+        <div class="user-menu-wrap">
+            <button type="button"
+                    class="user-profile-trigger"
+                    data-dropdown-toggle="userDropdown"
+                    aria-expanded="false">
+                <span class="user-avatar">
+                    <img src="@Url.Content(avatarPath)" alt="@roleText profile avatar" />
+                </span>
+                <span class="user-info">
+                    <span class="user-name">@userEmail</span>
+                    <span class="user-role-text">@roleText</span>
+                </span>
+            </button>
+
+            <div class="dropdown-menu" id="userDropdown">
+                <a asp-controller="Account" asp-action="Profile" class="dropdown-item">
+                    <span class="co-icon" style="--icon-url: url('/Icons/user-profile.svg');" aria-hidden="true"></span>
+                    <span>My Profile</span>
+                </a>
+                <a asp-controller="Notification" asp-action="Index" class="dropdown-item">
+                    <span class="co-icon" style="--icon-url: url('/Icons/notifications.svg');" aria-hidden="true"></span>
+                    <span>Notifications (@unreadCount)</span>
+                </a>
+                <div class="dropdown-divider"></div>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="dropdown-item dropdown-danger">
+                        <span class="co-icon" style="--icon-url: url('/Icons/logout.svg');" aria-hidden="true"></span>
+                        <span>Logout</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>

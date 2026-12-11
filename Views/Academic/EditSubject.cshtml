@@ -1,0 +1,52 @@
+@model CampusOne.Models.Subject
+
+@{
+    ViewData["Title"] = "Edit Subject";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Edit Subject</h1>
+            <p>Update subject name, code, assigned standard, or active status.</p>
+        </div>
+        <a asp-action="Subjects" class="btn btn-outline">Back to Subjects</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="EditSubject" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="academicClassId">Standard</label>
+                    <select id="academicClassId" name="academicClassId" required>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" selected="@(c.Id == Model.AcademicClassId ? "selected" : null)">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="subjectName">Subject Name</label>
+                    <input id="subjectName" name="name" type="text" value="@Model.Name" required />
+                </div>
+                <div class="form-group">
+                    <label for="subjectCode">Subject Code</label>
+                    <input id="subjectCode" name="subjectCode" type="text" value="@Model.SubjectCode" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+                    <label class="checkbox-inline" for="isActive">
+                        <input id="isActive" name="isActive" type="checkbox" value="true" checked="@(Model.IsActive ? "checked" : null)" />
+                        <span>Active Subject</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Subjects" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Subject</button>
+            </div>
+        </form>
+    </div>
+</section>

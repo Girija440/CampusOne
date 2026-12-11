@@ -1,0 +1,24 @@
+﻿@{
+    ViewData["Title"] = "Access Denied";
+    Layout = "_LoginLayout";
+}
+
+<div class="auth-card">
+    <div class="auth-illustration-wrap">
+        <img src="~/Images/error-illustration.webp" alt="Access denied" />
+    </div>
+
+    <div class="auth-brand">
+        <img src="~/Images/campusone-logo.svg"
+             alt="CampusOne"
+             class="auth-card-logo" />
+        <h1>Access Denied</h1>
+        <p>You don't have permission to access this page.</p>
+    </div>
+
+    <a asp-controller="Account"
+       asp-action="Login"
+       class="btn btn-primary auth-submit-btn">
+        Return to Login
+    </a>
+</div>

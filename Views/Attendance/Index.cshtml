@@ -1,0 +1,130 @@
+﻿@model AttendanceViewModel
+
+@{
+    ViewData["Title"] = "Attendance";
+    var isStaff = User.IsInRole("Admin") || User.IsInRole("Teacher");
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/attendance.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Student Attendance</h1>
+            <p>@(isStaff ? "View, filter, and record daily student attendance." : "Review attendance history and daily status.")</p>
+        </div>
+        @if (isStaff)
+        {
+            <a asp-action="Mark" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/check.svg');" aria-hidden="true"></span>
+                <span>Mark Daily Attendance</span>
+            </a>
+        }
+    </div>
+
+    @if (isStaff)
+    {
+        <div class="content-card">
+            <form asp-controller="Attendance" asp-action="Index" method="get">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="date">Attendance Date</label>
+                        <input type="date" id="date" name="date" value="@Model.AttendanceDate.ToString("yyyy-MM-dd")" />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="academicClassId">Class</label>
+                        <select id="academicClassId" name="academicClassId" data-filter-class>
+                            <option value="">All Classes</option>
+                            @foreach (var c in classes)
+                            {
+                                <option value="@c.Id" selected="@(Model.AcademicClassId == c.Id ? "selected" : null)">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sectionId">Section</label>
+                        <select id="sectionId" name="sectionId" data-filter-section>
+                            <option value="">All Sections</option>
+                            @foreach (var s in sections)
+                            {
+                                var label = s.AcademicGroup != null
+                                    ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                                    : $"{s.AcademicClass?.Name} – {s.Name}";
+                                <option value="@s.Id" data-class-id="@s.AcademicClassId" selected="@(Model.SectionId == s.Id ? "selected" : null)">@label</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <a asp-action="Index" class="btn btn-secondary">All Recent</a>
+                    <button type="submit" class="btn btn-primary">
+                        <span class="co-icon" style="--icon-url: url('/Icons/filter.svg');" aria-hidden="true"></span>
+                        <span>Filter Attendance</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Attendance Records (@Model.Students.Count)</h2>
+            @if (isStaff && Model.AcademicClassId > 0)
+            {
+                <a asp-action="Mark"
+                   asp-route-date="@Model.AttendanceDate.ToString("yyyy-MM-dd")"
+                   asp-route-academicClassId="@Model.AcademicClassId"
+                   asp-route-sectionId="@Model.SectionId"
+                   class="btn btn-outline btn-sm">Correct / Edit Attendance</a>
+            }
+        </div>
+
+        @if (Model?.Students != null && Model.Students.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Admission No. / Date</th>
+                            <th>Status</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var student in Model.Students)
+                        {
+                            var statusCls = student.Status?.ToLowerInvariant() switch
+                            {
+                                "present" => "status-present",
+                                "absent" => "status-absent",
+                                _ => "status-late"
+                            };
+                            <tr>
+                                <td><strong>@student.StudentName</strong></td>
+                                <td>@student.AdmissionNumber</td>
+                                <td><span class="attendance-status @statusCls">@student.Status</span></td>
+                                <td>@(string.IsNullOrWhiteSpace(student.Remarks) ? "-" : student.Remarks)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-attendance.webp" alt="No attendance records" />
+                <h3>No attendance records available</h3>
+                <p>@(isStaff ? "Use Mark Daily Attendance to record student attendance." : "No attendance entries recorded yet.")</p>
+            </div>
+        }
+    </div>
+</section>

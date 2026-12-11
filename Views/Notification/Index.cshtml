@@ -1,0 +1,193 @@
+﻿@using CampusOne.Interfaces
+@inject INotificationService NotificationService
+@model IEnumerable<CampusOne.Models.Notification>
+
+@{
+    ViewData["Title"] = "Notifications";
+    var isAdmin = User.IsInRole("Admin");
+    int unreadCount = ViewBag.UnreadCount is int u ? u : 0;
+    int totalCount = ViewBag.TotalCount is int t ? t : 0;
+    string selectedFilter = ViewBag.SelectedFilter as string ?? "all";
+    string? selectedType = ViewBag.SelectedType as string;
+    var availableTypes = ViewBag.AvailableTypes as IEnumerable<string> ?? Array.Empty<string>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var users = ViewBag.Users as IEnumerable<CampusOne.Models.ApplicationUser> ?? Array.Empty<CampusOne.Models.ApplicationUser>();
+    var items = (Model ?? Array.Empty<CampusOne.Models.Notification>()).ToList();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Notifications</h1>
+            <p>Stay updated with assignments, attendance alerts, exam results, calendar dates, payments, and announcements.</p>
+        </div>
+        @if (unreadCount > 0)
+        {
+            <form asp-action="MarkAllRead" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary">Mark All Read (@unreadCount)</button>
+            </form>
+        }
+    </div>
+
+    @if (isAdmin)
+    {
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Send Targeted Notification</h2>
+                <span class="role-pill">Admin Broadcast</span>
+            </div>
+            <form asp-action="Send" method="post">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="notifTargetScope">Target Audience</label>
+                        <select id="notifTargetScope" name="targetScope" required>
+                            <option value="All">All Active Users</option>
+                            <option value="Teacher">All Teachers</option>
+                            <option value="Parent">All Parents</option>
+                            <option value="Student">All Students</option>
+                            <option value="Class">Specific Standard (Students &amp; Parents)</option>
+                            <option value="User">Specific User Account</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" id="notifClassScopeWrap" style="display:none;">
+                        <label for="classId">Standard</label>
+                        <select id="classId" name="classId">
+                            <option value="">Select Standard</option>
+                            @foreach (var c in classes)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="form-group" id="notifUserScopeWrap" style="display:none;">
+                        <label for="targetUserId">Recipient User</label>
+                        <select id="targetUserId" name="targetUserId">
+                            <option value="">Select Account</option>
+                            @foreach (var usr in users)
+                            {
+                                <option value="@usr.Id">@usr.FullName (@usr.Email)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="notificationType">Category</label>
+                        <select id="notificationType" name="notificationType">
+                            <option value="General">General</option>
+                            <option value="Academic">Academic</option>
+                            <option value="Assignment">Assignment</option>
+                            <option value="Attendance">Attendance</option>
+                            <option value="Exam">Examination</option>
+                            <option value="Payment">Payment / Fee</option>
+                            <option value="Calendar">Calendar Event</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="title">Notification Title</label>
+                        <input id="title" name="title" maxlength="150" placeholder="Short headline..." required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="linkUrl">Optional Navigation Link (Relative path only, e.g. /Calendar)</label>
+                        <input id="linkUrl" name="linkUrl" maxlength="300" placeholder="/Calendar or /Assignment" />
+                    </div>
+
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label for="message">Message</label>
+                        <textarea id="message" name="message" rows="2" maxlength="1000" placeholder="Write the notification message..." required></textarea>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Send Notification</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="content-card">
+        <div class="table-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a asp-action="Index" asp-route-filter="all" asp-route-type="@selectedType" class="btn @(selectedFilter == "all" ? "btn-primary" : "btn-outline") btn-sm">All (@totalCount)</a>
+                <a asp-action="Index" asp-route-filter="unread" asp-route-type="@selectedType" class="btn @(selectedFilter == "unread" ? "btn-primary" : "btn-outline") btn-sm">Unread (@unreadCount)</a>
+                <a asp-action="Index" asp-route-filter="read" asp-route-type="@selectedType" class="btn @(selectedFilter == "read" ? "btn-primary" : "btn-outline") btn-sm">Read (@(totalCount - unreadCount))</a>
+            </div>
+
+            @if (availableTypes.Any())
+            {
+                <form method="get" asp-action="Index" style="display:flex;gap:8px;align-items:center;">
+                    <input type="hidden" name="filter" value="@selectedFilter" />
+                    <select name="type" data-auto-submit>
+                        <option value="">All Categories</option>
+                        @foreach (var t in availableTypes)
+                        {
+                            <option value="@t" selected="@(string.Equals(selectedType, t, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@t</option>
+                        }
+                    </select>
+                </form>
+            }
+        </div>
+
+        @if (items.Any())
+        {
+            @foreach (var notification in items)
+            {
+                var safeLink = NotificationService.NormalizeSafeLocalLink(notification.LinkUrl);
+                <div class="notification-item @(notification.IsRead ? "" : "unread")">
+                    <div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <h3 style="margin:0;">@notification.Title</h3>
+                            @if (!string.IsNullOrWhiteSpace(notification.NotificationType))
+                            {
+                                <span class="role-pill">@notification.NotificationType</span>
+                            }
+                        </div>
+                        <p style="margin:6px 0;">@notification.Message</p>
+                        <small class="text-muted">
+                            @notification.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+                            @if (notification.ReadAt.HasValue)
+                            {
+                                <span>• Read @notification.ReadAt.Value.ToLocalTime().ToString("dd MMM, hh:mm tt")</span>
+                            }
+                        </small>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <span class="status-badge @(notification.IsRead ? "badge-neutral" : "badge-warning")">
+                            @(notification.IsRead ? "Read" : "Unread")
+                        </span>
+
+                        @if (!string.IsNullOrWhiteSpace(safeLink))
+                        {
+                            <a href="@safeLink" class="btn btn-outline btn-sm">Open</a>
+                        }
+
+                        @if (!notification.IsRead)
+                        {
+                            <form asp-action="MarkAsRead" asp-route-id="@notification.Id" method="post">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-primary btn-sm">Mark Read</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-notifications.webp" alt="No notifications" />
+                <h3>You are all caught up</h3>
+                <p>No notifications match your current filter.</p>
+            </div>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/Script/notifications.js"></script>
+}

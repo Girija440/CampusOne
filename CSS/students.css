@@ -1,0 +1,43 @@
+﻿
+.student-profile {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.student-photo {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--accent-light);
+}
+
+.student-name {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.student-details-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.detail-item {
+    padding: 14px;
+    background: #faf9f6;
+    border-radius: 8px;
+}
+
+.detail-label {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.detail-value {
+    font-weight: 600;
+    margin-top: 4px;
+}

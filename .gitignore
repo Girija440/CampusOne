@@ -1,0 +1,55 @@
+# Build outputs
+bin/
+obj/
+out/
+PublishProfiles/
+
+# Visual Studio & IDE files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vscode/
+.idea/
+*.swp
+
+# Environment & Local Secrets
+.env
+.env.*
+appsettings.Local.json
+appsettings.*.local.json
+secrets.json
+*.pfx
+*.key
+*.pem
+
+# Private uploaded files & logs
+App_Data/
+logs/
+*.log
+
+# Database backups & local database files
+*.bak
+*.mdf
+*.ldf
+*.ndf
+
+# OS metadata
+Thumbs.db
+.DS_Store
+desktop.ini
+# Local development configuration
+appsettings.Development.json
+
+# Visual Studio publish credentials
+Properties/PublishProfiles/
+*.pubxml.user
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Additional secret files
+appsettings.Production.json

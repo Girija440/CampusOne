@@ -1,0 +1,85 @@
+@model IEnumerable<ParentViewModel>
+
+@{
+    ViewData["Title"] = "Parents & Guardians";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Parents &amp; Guardians</h1>
+            <p>Manage guardian profiles, linked student relationships, and parent login accounts.</p>
+        </div>
+        <a asp-action="Create" class="btn btn-primary">
+            <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+            <span>Add Parent</span>
+        </a>
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#parentsTable" placeholder="Search parents by name, email, or mobile..." autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="parentsTable">
+                    <thead>
+                        <tr>
+                            <th>Full Name</th>
+                            <th>Mobile</th>
+                            <th>Email</th>
+                            <th>Occupation</th>
+                            <th>Linked Children</th>
+                            <th>Portal Account</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model)
+                        {
+                            <tr>
+                                <td><strong>@p.FullName</strong></td>
+                                <td>@p.Mobile</td>
+                                <td>@(p.Email ?? "-")</td>
+                                <td>@(p.Occupation ?? "-")</td>
+                                <td>
+                                    @if (p.LinkedStudentSummaries.Any())
+                                    {
+                                        @string.Join(", ", p.LinkedStudentSummaries)
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">None linked</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="status-badge @(!string.IsNullOrEmpty(p.UserId) ? "badge-success" : "badge-neutral")">
+                                        @(!string.IsNullOrEmpty(p.UserId) ? "Linked" : "No Login")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="Details" asp-route-id="@p.Id" class="btn btn-outline btn-sm">Manage &amp; Link</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-students.webp" alt="No parents" />
+                <h3>No parent records available</h3>
+                <p>Registered parents and guardian profiles created during admission or manually will appear here.</p>
+                <a asp-action="Create" class="btn btn-primary">Add Parent</a>
+            </div>
+        }
+    </div>
+</section>
+

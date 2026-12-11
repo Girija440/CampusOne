@@ -1,0 +1,94 @@
+﻿@model IEnumerable<AnnouncementViewModel>
+
+@{
+    ViewData["Title"] = "Announcements";
+    var isAdmin = User.IsInRole("Admin");
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Announcements</h1>
+            <p>Stay informed with official school announcements and circulars.</p>
+        </div>
+        @if (isAdmin)
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                <span>Create Announcement</span>
+            </a>
+        }
+    </div>
+
+    <div class="content-card">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-toolbar">
+                <div class="search-input-wrap">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <input type="search" data-table-search="#announcementsTable" placeholder="Search announcements..." autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table" id="announcementsTable">
+                    <thead>
+                        <tr>
+                            <th>Title &amp; Summary</th>
+                            <th>Audience</th>
+                            <th>Published On</th>
+                            <th>Expiry</th>
+                            <th>Status</th>
+                            @if (isAdmin)
+                            {
+                                <th>Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@item.Title</strong>
+                                    <div class="text-muted" style="font-size:12.5px; margin-top:2px;">@item.Content</div>
+                                </td>
+                                <td><span class="role-pill">@item.TargetRole</span></td>
+                                <td>@item.CreatedAt.ToString("dd MMM yyyy")</td>
+                                <td>@(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "-")</td>
+                                <td>
+                                    <span class="status-badge @(item.IsPublished ? "badge-success" : "badge-neutral")">
+                                        @(item.IsPublished ? "Published" : "Draft")
+                                    </span>
+                                </td>
+                                @if (isAdmin)
+                                {
+                                    <td class="table-actions">
+                                        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline btn-sm">Edit</a>
+                                        <form asp-action="Delete" method="post" onsubmit="return confirm('Delete this announcement?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-notifications.webp" alt="No announcements" />
+                <h3>No announcements available</h3>
+                <p>Published school notices and circulars will appear here.</p>
+                @if (isAdmin)
+                {
+                    <a asp-action="Create" class="btn btn-primary">Create Announcement</a>
+                }
+            </div>
+        }
+    </div>
+</section>

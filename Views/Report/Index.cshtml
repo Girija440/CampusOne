@@ -1,0 +1,426 @@
+@model ReportDashboardViewModel
+
+@{
+    ViewData["Title"] = "Reports & Analytics";
+    var role = Model.RoleScope;
+    var f = Model.Filters;
+
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    var parentChildren = ViewBag.ParentChildren as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+
+    var maxClassStrength = Model.ClassStrengths.Any() ? Model.ClassStrengths.Max(c => c.StudentCount) : 1;
+    if (maxClassStrength < 1) maxClassStrength = 1;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/reports.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Reports &amp; Analytics</h1>
+            <p>@Model.ScopeDescription</p>
+        </div>
+        <div class="timetable-header-actions no-print" style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" onclick="window.print();">
+                <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
+                <span>Print / Save PDF</span>
+            </button>
+            <a asp-action="ExportCsv"
+               asp-route-reportType="overview"
+               asp-route-academicYearId="@f.AcademicYearId"
+               asp-route-classId="@f.ClassId"
+               asp-route-sectionId="@f.SectionId"
+               asp-route-subjectId="@f.SubjectId"
+               asp-route-studentId="@f.StudentId"
+               asp-route-dateFrom="@f.DateFrom?.ToString("yyyy-MM-dd")"
+               asp-route-dateTo="@f.DateTo?.ToString("yyyy-MM-dd")"
+               class="btn btn-primary">
+                <span class="co-icon" style="--icon-url: url('/Icons/download.svg');" aria-hidden="true"></span>
+                <span>Export Summary CSV</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="content-card no-print">
+        <form method="get" asp-action="Index">
+            <input type="hidden" name="tab" id="activeReportTab" value="@f.ActiveTab" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="academicYearId">Academic Year</label>
+                    <select id="academicYearId" name="academicYearId">
+                        <option value="">All Academic Years</option>
+                        @foreach (var y in academicYears)
+                        {
+                            <option value="@y.Id" selected="@(f.AcademicYearId == y.Id ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @if (role is "Admin" or "Teacher")
+                {
+                    <div class="form-group">
+                        <label for="classId">Standard</label>
+                        <select id="classId" name="classId" data-filter-class>
+                            <option value="">All Standards</option>
+                            @foreach (var c in classes)
+                            {
+                                <option value="@c.Id" selected="@(f.ClassId == c.Id ? "selected" : null)">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="sectionId">Section</label>
+                        <select id="sectionId" name="sectionId" data-filter-section>
+                            <option value="">All Sections</option>
+                            @foreach (var s in sections)
+                            {
+                                <option value="@s.Id" data-class-id="@s.AcademicClassId" selected="@(f.SectionId == s.Id ? "selected" : null)">@s.AcademicClass?.Name – @s.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (role == "Parent" && parentChildren.Any())
+                {
+                    <div class="form-group">
+                        <label for="studentId">Linked Child</label>
+                        <select id="studentId" name="studentId">
+                            <option value="">All Children</option>
+                            @foreach (var child in parentChildren)
+                            {
+                                <option value="@child.Id" selected="@(f.StudentId == child.Id ? "selected" : null)">@child.FirstName @child.LastName (@(child.AcademicClass?.Name ?? "-"))</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="form-group">
+                    <label for="subjectId">Subject</label>
+                    <select id="subjectId" name="subjectId" data-filter-subject>
+                        <option value="">All Subjects</option>
+                        @foreach (var sub in subjects)
+                        {
+                            <option value="@sub.Id" data-class-id="@sub.AcademicClassId" selected="@(f.SubjectId == sub.Id ? "selected" : null)">@sub.AcademicClass?.Name – @sub.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="dateFrom">From Date</label>
+                    <input id="dateFrom" name="dateFrom" type="date" value="@(f.DateFrom?.ToString("yyyy-MM-dd"))" />
+                </div>
+
+                <div class="form-group">
+                    <label for="dateTo">To Date</label>
+                    <input id="dateTo" name="dateTo" type="date" value="@(f.DateTo?.ToString("yyyy-MM-dd"))" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="report-kpi-grid">
+        <div class="report-kpi-card">
+            <div class="report-kpi-label">@(role == "Student" ? "Attendance Rate" : "Scoped Students")</div>
+            <div class="report-kpi-value">@(role == "Student" ? $"{Model.AttendanceRatePercent:0.0}%" : Model.TotalStudents.ToString())</div>
+            <div class="report-kpi-sub">@(role == "Admin" ? $"{Model.TotalTeachers} teachers • {Model.TotalParents} parents" : $"{Model.AttendanceTotalRecords} attendance records")</div>
+        </div>
+        <div class="report-kpi-card">
+            <div class="report-kpi-label">Attendance Present</div>
+            <div class="report-kpi-value">@Model.AttendanceRatePercent.ToString("0.0")%</div>
+            <div class="report-kpi-sub">@Model.AttendancePresentCount present • @Model.AttendanceAbsentCount absent</div>
+        </div>
+        <div class="report-kpi-card">
+            <div class="report-kpi-label">Average Exam Score</div>
+            <div class="report-kpi-value">@Model.AverageExamPercent.ToString("0.0")%</div>
+            <div class="report-kpi-sub">@Model.ExamMarksCount evaluated mark entries</div>
+        </div>
+        <div class="report-kpi-card">
+            <div class="report-kpi-label">@(role == "Teacher" ? "Assignments" : "Fee Collection")</div>
+            <div class="report-kpi-value">@(role == "Teacher" ? $"{Model.TotalSubmissions}" : $"₹{Model.TotalFeeCollected:N0}")</div>
+            <div class="report-kpi-sub">@(role == "Teacher" ? $"{Model.TotalAssignments} published • {Model.EvaluatedSubmissions} graded" : $"₹{Model.TotalFeePending:N0} pending balance")</div>
+        </div>
+    </div>
+
+    <div class="report-tabs no-print" role="tablist">
+        <button type="button" class="report-tab-btn active" data-report-tab="overview">Overview &amp; Charts</button>
+        <button type="button" class="report-tab-btn" data-report-tab="attendance">Attendance (@Model.AttendanceBreakdown.Count)</button>
+        <button type="button" class="report-tab-btn" data-report-tab="performance">Exams &amp; Marks (@Model.SubjectPerformance.Count)</button>
+        <button type="button" class="report-tab-btn" data-report-tab="assignments">Assignments (@Model.AssignmentProgress.Count)</button>
+        @if (role is "Admin" or "Parent" or "Student")
+        {
+            <button type="button" class="report-tab-btn" data-report-tab="fees">Fees &amp; Balances (@Model.FeeSummary.Count)</button>
+        }
+    </div>
+
+    <div class="report-panel" data-report-panel="overview">
+        @if (role is "Admin" or "Teacher")
+        {
+            <div class="content-card">
+                <div class="section-heading">
+                    <h2>Standard-wise Student Strength</h2>
+                    <a asp-action="ExportCsv" asp-route-reportType="strength" asp-route-academicYearId="@f.AcademicYearId" asp-route-classId="@f.ClassId" asp-route-sectionId="@f.SectionId" class="btn btn-outline btn-sm no-print">Export CSV</a>
+                </div>
+                @if (Model.ClassStrengths.Any())
+                {
+                    <div class="chart-bar-list" style="margin-bottom:20px;">
+                        @foreach (var cs in Model.ClassStrengths)
+                        {
+                            var width = Math.Max(4, (int)Math.Round((double)cs.StudentCount * 100.0 / maxClassStrength));
+                            <div class="chart-bar-row">
+                                <span class="chart-bar-label">@cs.ClassName</span>
+                                <div class="chart-bar-track">
+                                    <div class="chart-bar-fill" style="width:@width%;"></div>
+                                </div>
+                                <span class="chart-bar-val">@cs.StudentCount</span>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted">No student strength rows match the current filter.</p>
+                }
+            </div>
+
+            <div class="content-card">
+                <h2 style="margin-top:0;">Section Breakdown &amp; Class Teachers</h2>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Standard</th>
+                                <th>Section</th>
+                                <th>Class Teacher</th>
+                                <th>Active Students</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sec in Model.SectionStrengths)
+                            {
+                                <tr>
+                                    <td><strong>@sec.ClassName</strong></td>
+                                    <td>@sec.SectionName</td>
+                                    <td>@sec.ClassTeacherName</td>
+                                    <td><strong>@sec.StudentCount</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="content-card">
+                <h2 style="margin-top:0;">Attendance &amp; Academic Snapshot</h2>
+                <p class="text-muted">Use the category tabs above to inspect detailed attendance, published exam results, homework completion, and fee balances.</p>
+            </div>
+        }
+    </div>
+
+    <div class="report-panel" data-report-panel="attendance" hidden>
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Attendance Report</h2>
+                <a asp-action="ExportCsv" asp-route-reportType="attendance" asp-route-academicYearId="@f.AcademicYearId" asp-route-classId="@f.ClassId" asp-route-sectionId="@f.SectionId" asp-route-studentId="@f.StudentId" asp-route-dateFrom="@f.DateFrom?.ToString("yyyy-MM-dd")" asp-route-dateTo="@f.DateTo?.ToString("yyyy-MM-dd")" class="btn btn-outline btn-sm no-print">Export CSV</a>
+            </div>
+            @if (Model.AttendanceBreakdown.Any())
+            {
+                <div class="chart-bar-list" style="margin-bottom:18px;">
+                    @foreach (var row in Model.AttendanceBreakdown)
+                    {
+                        <div class="chart-bar-row">
+                            <span class="chart-bar-label">@row.GroupLabel</span>
+                            <div class="chart-bar-track">
+                                <div class="chart-bar-fill fill-success" style="width:@row.PresentPercent%;"></div>
+                            </div>
+                            <span class="chart-bar-val">@row.PresentPercent.ToString("0.0")%</span>
+                        </div>
+                    }
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Group</th>
+                                <th>Present</th>
+                                <th>Absent</th>
+                                <th>Late</th>
+                                <th>Total</th>
+                                <th>Attendance %</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in Model.AttendanceBreakdown)
+                            {
+                                <tr>
+                                    <td><strong>@row.GroupLabel</strong></td>
+                                    <td>@row.PresentCount</td>
+                                    <td>@row.AbsentCount</td>
+                                    <td>@row.LateCount</td>
+                                    <td>@row.TotalCount</td>
+                                    <td><strong>@row.PresentPercent.ToString("0.0")%</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">No attendance records match the current scope and dates.</p>
+            }
+        </div>
+    </div>
+
+    <div class="report-panel" data-report-panel="performance" hidden>
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Subject-wise Examination Performance</h2>
+                <a asp-action="ExportCsv" asp-route-reportType="performance" asp-route-academicYearId="@f.AcademicYearId" asp-route-classId="@f.ClassId" asp-route-subjectId="@f.SubjectId" asp-route-studentId="@f.StudentId" asp-route-dateFrom="@f.DateFrom?.ToString("yyyy-MM-dd")" asp-route-dateTo="@f.DateTo?.ToString("yyyy-MM-dd")" class="btn btn-outline btn-sm no-print">Export CSV</a>
+            </div>
+            @if (Model.SubjectPerformance.Any())
+            {
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Standard</th>
+                                <th>Subject</th>
+                                <th>Entries</th>
+                                <th>Average %</th>
+                                <th>Highest %</th>
+                                <th>Pass Rate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in Model.SubjectPerformance)
+                            {
+                                <tr>
+                                    <td>@row.ClassName</td>
+                                    <td><strong>@row.SubjectName</strong></td>
+                                    <td>@row.EntriesCount</td>
+                                    <td><strong>@row.AveragePercent.ToString("0.0")%</strong></td>
+                                    <td>@row.HighestPercent.ToString("0.0")%</td>
+                                    <td>@row.PassRatePercent.ToString("0.0")%</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">No examination mark records match the selected filters yet.</p>
+            }
+        </div>
+    </div>
+
+    <div class="report-panel" data-report-panel="assignments" hidden>
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Homework &amp; Assignment Report</h2>
+                <a asp-action="ExportCsv" asp-route-reportType="assignments" asp-route-academicYearId="@f.AcademicYearId" asp-route-classId="@f.ClassId" asp-route-sectionId="@f.SectionId" asp-route-subjectId="@f.SubjectId" asp-route-studentId="@f.StudentId" asp-route-dateFrom="@f.DateFrom?.ToString("yyyy-MM-dd")" asp-route-dateTo="@f.DateTo?.ToString("yyyy-MM-dd")" class="btn btn-outline btn-sm no-print">Export CSV</a>
+            </div>
+            @if (Model.AssignmentProgress.Any())
+            {
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Assignment</th>
+                                <th>Class &amp; Section</th>
+                                <th>Subject</th>
+                                <th>Due Date</th>
+                                <th>Submitted</th>
+                                <th>Evaluated</th>
+                                <th>Completion</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in Model.AssignmentProgress)
+                            {
+                                <tr>
+                                    <td><strong>@row.Title</strong></td>
+                                    <td>@row.ClassSection</td>
+                                    <td>@row.SubjectName</td>
+                                    <td>@row.DueDate.ToString("dd MMM yyyy")</td>
+                                    <td>@row.SubmittedCount / @row.EligibleCount</td>
+                                    <td>@row.EvaluatedCount</td>
+                                    <td><strong>@row.CompletionPercent.ToString("0.0")%</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">No assignment records match the current filter.</p>
+            }
+        </div>
+    </div>
+
+    @if (role is "Admin" or "Parent" or "Student")
+    {
+        <div class="report-panel" data-report-panel="fees" hidden>
+            <div class="content-card">
+                <div class="section-heading">
+                    <h2>Fee Collection &amp; Balance Report</h2>
+                    <a asp-action="ExportCsv" asp-route-reportType="fees" asp-route-academicYearId="@f.AcademicYearId" asp-route-classId="@f.ClassId" asp-route-sectionId="@f.SectionId" asp-route-studentId="@f.StudentId" asp-route-dateFrom="@f.DateFrom?.ToString("yyyy-MM-dd")" asp-route-dateTo="@f.DateTo?.ToString("yyyy-MM-dd")" class="btn btn-outline btn-sm no-print">Export CSV</a>
+                </div>
+                @if (Model.FeeSummary.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Class</th>
+                                    <th>Fee Structure</th>
+                                    <th>Total</th>
+                                    <th>Paid</th>
+                                    <th>Balance</th>
+                                    <th>Due Date</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in Model.FeeSummary)
+                                {
+                                    <tr>
+                                        <td><strong>@row.StudentName</strong> (@row.AdmissionNumber)</td>
+                                        <td>@row.ClassName</td>
+                                        <td>@row.FeeName</td>
+                                        <td>₹@row.TotalAmount.ToString("N2")</td>
+                                        <td>₹@row.PaidAmount.ToString("N2")</td>
+                                        <td><strong>₹@row.BalanceAmount.ToString("N2")</strong></td>
+                                        <td>@row.DueDate.ToString("dd MMM yyyy")</td>
+                                        <td><span class="status-badge @(row.BalanceAmount == 0 ? "badge-success" : "badge-warning")">@row.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted">No fee invoices match the selected filters.</p>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/Script/reports.js"></script>
+}
+

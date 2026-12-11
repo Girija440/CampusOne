@@ -1,0 +1,36 @@
+﻿
+.attendance-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.attendance-status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-present {
+    background: #e6f4ec;
+    color: #176b45;
+}
+
+.status-absent {
+    background: #fdeaea;
+    color: #a52828;
+}
+
+.status-late {
+    background: #fff4dc;
+    color: #76500a;
+}
+
+.attendance-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}

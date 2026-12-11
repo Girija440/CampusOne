@@ -1,0 +1,146 @@
+@model IEnumerable<CampusOne.Models.TeacherAssignment>
+
+@{
+    ViewData["Title"] = "My Classes & Subjects";
+    var teacher = ViewBag.Teacher as CampusOne.Models.Teacher;
+    var classTeacherSections = ViewBag.ClassTeacherSections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var students = ViewBag.ClassStudents as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>My Classes &amp; Teaching Schedule</h1>
+            <p>@(teacher != null ? $"{teacher.FullName} ({teacher.EmployeeNumber})" : "Your teaching allocation")</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-controller="Attendance" asp-action="Mark" class="btn btn-primary">Mark Attendance</a>
+            <a asp-controller="Result" asp-action="EnterMarks" class="btn btn-outline">Enter Marks</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>My Class Teacher Section(s)</h2>
+        </div>
+
+        @if (classTeacherSections.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Active Students</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sec in classTeacherSections)
+                        {
+                            <tr>
+                                <td><strong>@(sec.AcademicClass?.Name ?? "-")</strong></td>
+                                <td>@(sec.AcademicGroup?.Name ?? "-")</td>
+                                <td><span class="status-badge badge-info">@sec.Name Section</span></td>
+                                <td>@sec.Students.Count(s => s.IsActive)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">You are not assigned as Class Teacher for any section.</p>
+        }
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Subject Teacher Allocations</h2>
+        </div>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Academic Year</th>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Subject</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model)
+                        {
+                            <tr>
+                                <td>@(item.AcademicYear?.Name ?? "-")</td>
+                                <td><strong>@(item.AcademicClass?.Name ?? "-")</strong></td>
+                                <td>@(item.AcademicGroup?.Name ?? "-")</td>
+                                <td>@(item.Section?.Name ?? "All Sections")</td>
+                                <td><strong>@(item.Subject?.Name ?? "-")</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No assignments" />
+                <h3>No subject allocations assigned yet</h3>
+                <p>Ask an administrator to assign classes and subjects to your faculty profile.</p>
+            </div>
+        }
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Students in My Classes (@students.Count())</h2>
+        </div>
+
+        @if (students.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Admission No.</th>
+                            <th>Student Name</th>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Class Teacher</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var st in students)
+                        {
+                            <tr>
+                                <td><strong>@st.AdmissionNumber</strong></td>
+                                <td><strong>@st.FirstName @st.LastName</strong></td>
+                                <td>@(st.AcademicClass?.Name ?? "-")</td>
+                                <td>@(st.AcademicGroup?.Name ?? "-")</td>
+                                <td><span class="status-badge badge-neutral">@(st.Section?.Name ?? "-")</span></td>
+                                <td>@(st.Section?.ClassTeacher?.FullName ?? "-")</td>
+                                <td>
+                                    <a asp-controller="Student" asp-action="Details" asp-route-id="@st.Id" class="btn btn-outline btn-sm">View Student</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No enrolled students in your assigned classes yet.</p>
+        }
+    </div>
+</section>

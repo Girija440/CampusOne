@@ -1,0 +1,264 @@
+﻿@model DashboardViewModel
+
+@{
+    ViewData["Title"] = "Dashboard";
+    var welcomeName = ViewData["WelcomeName"]?.ToString() ?? "User";
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var isStudent = User.IsInRole("Student");
+}
+
+<section class="dashboard-page">
+    <div class="welcome-banner">
+        <div class="welcome-copy">
+            <span class="section-label">ACADEMIC YEAR 2026–2027</span>
+            <h1>Welcome back, @welcomeName</h1>
+            <p>
+                @(isAdmin
+                    ? "Monitor admissions, academic operations, student records, and school-wide announcements from one place."
+                    : isTeacher
+                        ? "Review classroom schedules, student attendance, examinations, and school announcements."
+                        : isStudent
+                            ? "View your class timetable, examination results, leave requests, and school announcements."
+                            : "Stay informed with school announcements, schedules, payment records, and admission updates.")
+            </p>
+
+            <div class="quick-actions-grid">
+                @if (isAdmin)
+                {
+                    <a asp-controller="Admission" asp-action="Manage" class="btn btn-primary">
+                        <span class="co-icon" style="--icon-url: url('/Icons/admission.svg');" aria-hidden="true"></span>
+                        <span>Review Admissions</span>
+                    </a>
+                    <a asp-controller="Student" asp-action="Create" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                        <span>Add Student</span>
+                    </a>
+                    <a asp-controller="Report" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/reports.svg');" aria-hidden="true"></span>
+                        <span>Reports</span>
+                    </a>
+                    <a asp-controller="Calendar" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/calendar.svg');" aria-hidden="true"></span>
+                        <span>Calendar</span>
+                    </a>
+                }
+                else if (isTeacher)
+                {
+                    <a asp-controller="Attendance" asp-action="Index" class="btn btn-primary">
+                        <span class="co-icon" style="--icon-url: url('/Icons/attendance.svg');" aria-hidden="true"></span>
+                        <span>Mark Attendance</span>
+                    </a>
+                    <a asp-controller="Assignment" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/documents.svg');" aria-hidden="true"></span>
+                        <span>Assignments</span>
+                    </a>
+                    <a asp-controller="Timetable" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/timetable.svg');" aria-hidden="true"></span>
+                        <span>View Timetable</span>
+                    </a>
+                }
+                else if (isStudent)
+                {
+                    <a asp-controller="Timetable" asp-action="Index" class="btn btn-primary">
+                        <span class="co-icon" style="--icon-url: url('/Icons/timetable.svg');" aria-hidden="true"></span>
+                        <span>View Timetable</span>
+                    </a>
+                    <a asp-controller="Assignment" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/documents.svg');" aria-hidden="true"></span>
+                        <span>Assignments</span>
+                    </a>
+                    <a asp-controller="Result" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/results.svg');" aria-hidden="true"></span>
+                        <span>View Results</span>
+                    </a>
+                }
+                else
+                {
+                    <a asp-controller="Parent" asp-action="MyChildren" class="btn btn-primary">
+                        <span class="co-icon" style="--icon-url: url('/Icons/parents.svg');" aria-hidden="true"></span>
+                        <span>My Children</span>
+                    </a>
+                    <a asp-controller="Assignment" asp-action="Index" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/documents.svg');" aria-hidden="true"></span>
+                        <span>Homework</span>
+                    </a>
+                    <a asp-controller="Admission" asp-action="Apply" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/admission.svg');" aria-hidden="true"></span>
+                        <span>Apply for Admission</span>
+                    </a>
+                    <a asp-controller="Payment" asp-action="History" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/payments.svg');" aria-hidden="true"></span>
+                        <span>Receipts</span>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="dashboard-meta">
+            <strong data-dashboard-clock></strong>
+            <span data-dashboard-date></span>
+        </div>
+    </div>
+
+    @if (isAdmin || isTeacher)
+    {
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span class="stat-label">Total Students</span>
+                    <span class="stat-icon">
+                        <span class="co-icon" style="--icon-url: url('/Icons/students.svg');" aria-hidden="true"></span>
+                    </span>
+                </div>
+                <div class="stat-value">@Model.TotalStudents</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span class="stat-label">Total Teachers</span>
+                    <span class="stat-icon">
+                        <span class="co-icon" style="--icon-url: url('/Icons/teachers.svg');" aria-hidden="true"></span>
+                    </span>
+                </div>
+                <div class="stat-value">@Model.TotalTeachers</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span class="stat-label">@(isAdmin ? "Total Classes" : "Present Today")</span>
+                    <span class="stat-icon">
+                        <span class="co-icon" style="--icon-url: url('/Icons/classes.svg');" aria-hidden="true"></span>
+                    </span>
+                </div>
+                <div class="stat-value">@(isAdmin ? Model.TotalClasses : Model.AttendanceTodayPresent)</div>
+            </div>
+
+            @if (isAdmin)
+            {
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Active Sections</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/sections.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">@Model.TotalSections</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Active Subjects</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/subjects.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">@Model.TotalSubjects</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Streams (11th &amp; 12th)</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/classes.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">@Model.TotalStreams</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Attendance Today (Present)</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/attendance.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">@Model.AttendanceTodayPresent</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Pending Admissions</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/calendar.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">@Model.PendingAdmissions</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Pending Fees</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/fees.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value">₹@Model.PendingFees.ToString("N2")</div>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <div class="section-heading">
+                <h2>@(isAdmin ? "Recent Admissions Activity" : "Portal Activity")</h2>
+            </div>
+
+            @if (Model.RecentActivities.Any())
+            {
+                @foreach (var activity in Model.RecentActivities)
+                {
+                    <div class="activity-item">
+                        <span class="activity-dot"></span>
+                        <div>
+                            <h4>@activity.Title</h4>
+                            <p>@activity.Description</p>
+                            <small>@activity.Date.ToString("dd MMM yyyy")</small>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="dashboard-empty">
+                    <img src="~/Images/empty-search.webp" alt="No recent activities" />
+                    <p>No recent activities available.</p>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <div class="section-heading">
+                <h2>Recent Announcements</h2>
+                <a asp-controller="Announcement" asp-action="Index" class="btn btn-outline">View All</a>
+            </div>
+
+            @if (Model.RecentAnnouncements.Any())
+            {
+                @foreach (var announcement in Model.RecentAnnouncements)
+                {
+                    <div class="activity-item">
+                        <span class="activity-dot"></span>
+                        <div>
+                            <h4>@announcement.Title</h4>
+                            <p>@announcement.Description</p>
+                            <small>@announcement.Date.ToString("dd MMM yyyy")</small>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="dashboard-empty">
+                    <img src="~/Images/empty-notifications.webp" alt="No announcements" />
+                    <p>No announcements available.</p>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/Script/dashboard.js"></script>
+}

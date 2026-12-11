@@ -1,0 +1,173 @@
+@model IEnumerable<CampusOne.Models.AcademicGroup>
+
+@{
+    ViewData["Title"] = "Academic Streams & Groups";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var subjects = ViewBag.Subjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+    var higherSecondaryClasses = classes.Where(c => c.IsHigherSecondary || c.Name.Contains("11") || c.Name.Contains("12")).ToList();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Streams &amp; Academic Groups (11th &amp; 12th Standard)</h1>
+            <p>Configure streams like Maths-Biology, Maths-Computer Science, Commerce, and Humanities and map their exact subject combinations.</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-action="Classes" class="btn btn-outline">Standards</a>
+            <a asp-action="Sections" class="btn btn-outline">Sections</a>
+            <a asp-action="Subjects" class="btn btn-outline">Subjects</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Add New Stream / Group</h2>
+        </div>
+        <form asp-action="CreateGroup" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="groupClassId">Higher Secondary Standard</label>
+                    <select id="groupClassId" name="academicClassId" data-subject-checklist-class="createGroupSubjects" required>
+                        <option value="">Select Standard</option>
+                        @foreach (var c in (higherSecondaryClasses.Any() ? higherSecondaryClasses : classes))
+                        {
+                            <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name (@(c.AcademicYear?.Name ?? "-"))</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="groupName">Stream / Group Name</label>
+                    <input id="groupName" name="name" type="text" placeholder="e.g. Maths-Biology" required />
+                </div>
+                <div class="form-group">
+                    <label for="groupCode">Stream Code (Optional)</label>
+                    <input id="groupCode" name="code" type="text" placeholder="e.g. BIO-11" />
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+                <label>Applicable Subjects for This Stream</label>
+                <div id="createGroupSubjects" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:12px;border:1px solid var(--border-color,#EAE5F2);border-radius:8px;background:var(--bg-soft,#F6F4FA);">
+                    @foreach (var sub in subjects)
+                    {
+                        <label class="checkbox-inline" data-subject-item data-class-id="@sub.AcademicClassId" style="display:flex;align-items:center;gap:8px;margin:0;">
+                            <input type="checkbox" name="subjectIds" value="@sub.Id" />
+                            <span>@sub.Name (@(sub.AcademicClass?.Name ?? ""))</span>
+                        </label>
+                    }
+                    <div data-checklist-empty style="display:none;color:#756D83;">Select a standard to view its configured subjects.</div>
+                </div>
+            </div>
+
+            <div class="form-actions" style="margin-top:16px;">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Create Stream</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Configured Streams &amp; Subject Combinations</h2>
+        </div>
+
+        <form method="get" asp-action="Groups" class="table-toolbar" style="gap:12px;flex-wrap:wrap;">
+            <div class="search-input-wrap">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" data-table-search="#groupsTable" placeholder="Search streams or subjects..." autocomplete="off" />
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <select name="classId" data-auto-submit aria-label="Filter by Standard">
+                    <option value="">All Standards</option>
+                    @foreach (var c in (higherSecondaryClasses.Any() ? higherSecondaryClasses : classes))
+                    {
+                        <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                    }
+                </select>
+                @if (selectedClassId.HasValue)
+                {
+                    <a asp-action="Groups" class="btn btn-outline btn-sm">Clear</a>
+                }
+            </div>
+        </form>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="groupsTable">
+                    <thead>
+                        <tr>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Code</th>
+                            <th>Mapped Subjects</th>
+                            <th>Sections</th>
+                            <th>Students</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var g in Model)
+                        {
+                            var subjectNames = g.GroupSubjects
+                                .Where(gs => gs.Subject != null && gs.Subject.IsActive)
+                                .Select(gs => gs.Subject!.Name)
+                                .OrderBy(n => n)
+                                .ToList();
+                            <tr>
+                                <td><strong>@(g.AcademicClass?.Name ?? "-")</strong></td>
+                                <td><strong>@g.Name</strong></td>
+                                <td>@(string.IsNullOrWhiteSpace(g.Code) ? "-" : g.Code)</td>
+                                <td>
+                                    @if (subjectNames.Any())
+                                    {
+                                        <span>@string.Join(", ", subjectNames)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">No subjects mapped</span>
+                                    }
+                                </td>
+                                <td>@g.Sections.Count(s => s.IsActive)</td>
+                                <td>@g.Students.Count(s => s.IsActive)</td>
+                                <td>
+                                    <span class="status-badge @(g.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(g.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="EditGroup" asp-route-id="@g.Id" class="btn btn-secondary btn-sm">Edit / Map Subjects</a>
+                                    <form asp-action="ToggleGroupActive" method="post" style="display:inline;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@g.Id" />
+                                        <button type="submit" class="btn btn-outline btn-sm">@(g.IsActive ? "Deactivate" : "Activate")</button>
+                                    </form>
+                                    <form asp-action="DeleteGroup" method="post" onsubmit="return confirm('Delete stream @g.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@g.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No streams configured" />
+                <h3>No streams configured yet</h3>
+                <p>Add a Higher Secondary stream above and assign its subject combination.</p>
+            </div>
+        }
+    </div>
+</section>
+

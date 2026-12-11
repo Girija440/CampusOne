@@ -1,0 +1,121 @@
+@model AcademicEventFormViewModel
+
+@{
+    ViewData["Title"] = "Add Academic Event";
+    var categories = ViewBag.Categories as string[] ?? Array.Empty<string>();
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Add Academic Calendar Event</h1>
+            <p>Schedule holidays, examinations, parent-teacher meetings, and important academic dates.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Calendar</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Create" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label asp-for="Title">Event Title</label>
+                    <input asp-for="Title" maxlength="150" placeholder="e.g. Annual Sports Day / Pongal Holiday" required />
+                    <span asp-validation-for="Title" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Category">Category</label>
+                    <select asp-for="Category" required>
+                        @foreach (var cat in categories)
+                        {
+                            <option value="@cat">@cat</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Category" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="TargetRole">Target Audience</label>
+                    <select asp-for="TargetRole" required>
+                        <option value="All">All School Users</option>
+                        <option value="Teacher">Teachers Only</option>
+                        <option value="Parent">Parents Only</option>
+                        <option value="Student">Students Only</option>
+                        <option value="Admin">Administrators Only</option>
+                    </select>
+                    <span asp-validation-for="TargetRole" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="StartDate">Start Date</label>
+                    <input asp-for="StartDate" type="date" required />
+                    <span asp-validation-for="StartDate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="EndDate">End Date</label>
+                    <input asp-for="EndDate" type="date" required />
+                    <span asp-validation-for="EndDate" class="text-danger"></span>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year (Optional)</label>
+                    <select asp-for="AcademicYearId">
+                        <option value="">All Years</option>
+                        @foreach (var y in academicYears)
+                        {
+                            <option value="@y.Id">@y.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Associated Standard (Optional)</label>
+                    <select asp-for="AcademicClassId">
+                        <option value="">All Standards</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label asp-for="Location">Location / Venue (Optional)</label>
+                    <input asp-for="Location" maxlength="100" placeholder="e.g. Main Auditorium" />
+                </div>
+
+                <div class="form-group" style="display:flex;gap:18px;align-items:center;">
+                    <label class="checkbox-inline">
+                        <input asp-for="IsAllDay" type="checkbox" />
+                        <span>All-Day Event</span>
+                    </label>
+                    <label class="checkbox-inline">
+                        <input asp-for="IsActive" type="checkbox" />
+                        <span>Published / Active</span>
+                    </label>
+                </div>
+
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label asp-for="Description">Description (Optional)</label>
+                    <textarea asp-for="Description" rows="3" maxlength="2000" placeholder="Schedule details, timings, or parent instructions..."></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Event</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

@@ -1,0 +1,130 @@
+@model CampusOne.Models.Exam
+
+@{
+    ViewData["Title"] = Model.ExamName;
+    var isAdmin = User.IsInRole("Admin");
+    var subjects = ViewBag.ClassSubjects as IEnumerable<CampusOne.Models.Subject> ?? Array.Empty<CampusOne.Models.Subject>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>@Model.ExamName</h1>
+            <p>@Model.ExamType • @(Model.AcademicClass?.Name ?? "-")@(Model.AcademicGroup != null ? $" – {Model.AcademicGroup.Name}" : "")@(Model.Section != null ? $" – {Model.Section.Name} Section" : "") (@(Model.AcademicYear?.Name ?? "-"))</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            @if (isAdmin || User.IsInRole("Teacher"))
+            {
+                <a asp-controller="Result" asp-action="EnterMarks" asp-route-examId="@Model.Id" class="btn btn-primary">Enter Marks</a>
+            }
+            <a asp-action="Index" class="btn btn-outline">Back to Examinations</a>
+        </div>
+    </div>
+
+    @if (isAdmin)
+    {
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Add Examination Subject Paper</h2>
+            </div>
+            <form asp-action="AddSubject" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="examId" value="@Model.Id" />
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="subjectId">Subject</label>
+                        <select id="subjectId" name="subjectId" required>
+                            <option value="">Select Subject</option>
+                            @foreach (var s in subjects)
+                            {
+                                <option value="@s.Id">@s.Name (@(s.SubjectCode ?? "No Code"))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="examDate">Exam Date</label>
+                        <input id="examDate" name="examDate" type="date" value="@Model.StartDate.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="startTime">Start Time</label>
+                        <input id="startTime" name="startTime" type="time" value="09:00" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="endTime">End Time</label>
+                        <input id="endTime" name="endTime" type="time" value="12:00" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="maximumMarks">Maximum Marks</label>
+                        <input id="maximumMarks" name="maximumMarks" type="number" step="0.5" min="1" value="100" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="passingMarks">Passing Marks</label>
+                        <input id="passingMarks" name="passingMarks" type="number" step="0.5" min="0" value="35" required />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Add Subject Paper</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Configured Subject Schedule (@Model.ExamSubjects.Count)</h2>
+        </div>
+
+        @if (Model.ExamSubjects.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Max Marks</th>
+                            <th>Passing Marks</th>
+                            @if (isAdmin || User.IsInRole("Teacher"))
+                            {
+                                <th>Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var es in Model.ExamSubjects.OrderBy(s => s.ExamDate))
+                        {
+                            <tr>
+                                <td><strong>@(es.Subject?.Name ?? "-")</strong></td>
+                                <td>@es.ExamDate.ToString("dd MMM yyyy")</td>
+                                <td>@es.StartTime.ToString(@"hh\:mm") – @es.EndTime.ToString(@"hh\:mm")</td>
+                                <td>@es.MaximumMarks</td>
+                                <td>@es.PassingMarks</td>
+                                @if (isAdmin || User.IsInRole("Teacher"))
+                                {
+                                    <td class="table-actions">
+                                        <a asp-controller="Result" asp-action="EnterMarks" asp-route-examId="@Model.Id" asp-route-examSubjectId="@es.Id" class="btn btn-primary btn-sm">Enter Marks</a>
+                                        @if (isAdmin)
+                                        {
+                                            <form asp-action="RemoveSubject" method="post">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@es.Id" />
+                                                <input type="hidden" name="examId" value="@Model.Id" />
+                                                <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                                            </form>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">No subject papers added to this examination yet.</p>
+        }
+    </div>
+</section>
+

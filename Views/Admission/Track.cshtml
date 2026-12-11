@@ -1,0 +1,97 @@
+﻿@{
+    ViewData["Title"] = "Track Admission";
+    Layout = User.Identity?.IsAuthenticated == true ? "_Layout" : "_PublicLayout";
+    var tracked = ViewBag.TrackedAdmission as CampusOne.Models.Admission;
+    var myApps = ViewBag.MyApplications as IEnumerable<CampusOne.Models.Admission> ?? Array.Empty<CampusOne.Models.Admission>();
+}
+
+<section class="tracking-page">
+    <div class="content-card tracking-card">
+        <span class="section-label">ADMISSION TRACKING</span>
+        <h1 class="page-title">Track Your Application</h1>
+        <p class="page-subtitle" style="margin-bottom: 20px;">
+            Enter your application number and tracking token (or sign in as the submitting parent).
+        </p>
+
+        <form asp-controller="Admission" asp-action="Track" method="get">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="applicationNumber">Application Number</label>
+                    <input type="text" id="applicationNumber" name="applicationNumber"
+                           value="@ViewBag.SearchApplicationNumber"
+                           placeholder="Example: COA-2026-00001" required />
+                </div>
+                <div class="form-group">
+                    <label for="trackingToken">Tracking Token @(User.Identity?.IsAuthenticated == true ? "(Optional for submitting account)" : "")</label>
+                    <input type="text" id="trackingToken" name="trackingToken"
+                           value="@ViewBag.SearchTrackingToken"
+                           placeholder="Token issued on submission" />
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                    <span>Track Application</span>
+                </button>
+            </div>
+        </form>
+
+        @if (tracked != null)
+        {
+            <div class="alert alert-success" style="margin-top: 18px; display:block;">
+                <strong>@tracked.ApplicationNumber — @tracked.FirstName @tracked.LastName</strong>
+                <div style="margin-top:6px;">
+                    Class: @(tracked.AcademicClass?.Name ?? "-") (@(tracked.AcademicYear?.Name ?? "-")) •
+                    Status: <strong>@tracked.Status</strong>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(tracked.ReviewRemarks))
+                {
+                    <div style="margin-top:4px;">Remarks: @tracked.ReviewRemarks</div>
+                }
+            </div>
+        }
+
+        @if (ViewBag.ErrorMessage != null)
+        {
+            <p class="text-danger" style="margin-top: 14px;">@ViewBag.ErrorMessage</p>
+        }
+
+        @if (myApps.Any())
+        {
+            <hr />
+            <div class="section-heading">
+                <h2>My Submitted Applications</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Application No.</th>
+                            <th>Student</th>
+                            <th>Applying Class</th>
+                            <th>Submitted</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var app in myApps)
+                        {
+                            <tr>
+                                <td><strong>@app.ApplicationNumber</strong></td>
+                                <td>@app.FirstName @app.LastName</td>
+                                <td>@(app.AcademicClass?.Name ?? "-")</td>
+                                <td>@app.SubmittedAt.ToString("dd MMM yyyy")</td>
+                                <td><span class="status-badge badge-neutral">@app.Status</span></td>
+                                <td>
+                                    <a asp-action="Track" asp-route-applicationNumber="@app.ApplicationNumber" class="btn btn-outline btn-sm">View Status</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>

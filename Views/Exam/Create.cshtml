@@ -1,0 +1,109 @@
+@model CampusOne.Models.Exam
+
+@{
+    ViewData["Title"] = "Create Examination";
+    var years = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Create Examination</h1>
+            <p>Define examination dates, type, academic year, standard, and optional stream/section scope.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to Examinations</a>
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Create" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label asp-for="ExamName">Examination Name</label>
+                    <input asp-for="ExamName" placeholder="e.g. Term 1 Assessment" required />
+                    <span asp-validation-for="ExamName" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="ExamType">Examination Type</label>
+                    <select asp-for="ExamType" required>
+                        <option value="Unit Test">Unit Test</option>
+                        <option value="Mid-Term">Mid-Term</option>
+                        <option value="Final">Final</option>
+                        <option value="Practical">Practical</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="AcademicYearId">Academic Year</label>
+                    <select asp-for="AcademicYearId" required>
+                        @foreach (var y in years)
+                        {
+                            <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="AcademicClassId">Standard</label>
+                    <select asp-for="AcademicClassId" data-filter-class required>
+                        <option value="">Select Standard</option>
+                        @foreach (var c in classes)
+                        {
+                            <option value="@c.Id" data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" data-group-wrapper>
+                    <label asp-for="AcademicGroupId">Stream / Group (Optional for 11th &amp; 12th)</label>
+                    <select asp-for="AcademicGroupId" data-filter-group>
+                        <option value="">All Streams / General</option>
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="SectionId">Section (Optional)</label>
+                    <select asp-for="SectionId" data-filter-section>
+                        <option value="">All Sections</option>
+                        @foreach (var s in sections)
+                        {
+                            var secLabel = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                                : $"{s.AcademicClass?.Name} – {s.Name}";
+                            <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@secLabel</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="StartDate">Start Date</label>
+                    <input asp-for="StartDate" type="date" required />
+                </div>
+                <div class="form-group">
+                    <label asp-for="EndDate">End Date</label>
+                    <input asp-for="EndDate" type="date" required />
+                    <span asp-validation-for="EndDate" class="text-danger"></span>
+                </div>
+                <div class="form-group" style="justify-content: end;">
+                    <label class="checkbox-label">
+                        <input asp-for="IsPublished" type="checkbox" />
+                        <span>Publish examination schedule immediately</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">Create Examination</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

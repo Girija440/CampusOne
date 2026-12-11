@@ -1,0 +1,257 @@
+@model AssignmentDetailsViewModel
+
+@{
+    ViewData["Title"] = Model.Assignment.Title;
+    var a = Model.Assignment;
+    var isStudent = User.IsInRole("Student");
+    var isParent = !User.IsInRole("Admin") && !User.IsInRole("Teacher") && !isStudent;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/assignments.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>@a.Title</h1>
+            <p>@(a.Subject?.Name ?? "-") • @(a.AcademicClass?.Name ?? "-") @(a.Section != null ? $"– {a.Section.Name} Section" : "(All Sections)")</p>
+        </div>
+        <div class="timetable-header-actions">
+            <a asp-action="Index" class="btn btn-outline">Back to Assignments</a>
+            @if (Model.CanManage)
+            {
+                <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-primary">Edit Assignment</a>
+            }
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="details-grid">
+            <div>
+                <span>Teacher</span>
+                <strong>@(a.Teacher?.FullName ?? "-")</strong>
+            </div>
+            <div>
+                <span>Academic Year</span>
+                <strong>@(a.AcademicYear?.Name ?? "-")</strong>
+            </div>
+            <div>
+                <span>Assigned / Due Date</span>
+                <strong>@a.AssignedDate.ToString("dd MMM yyyy") → @a.DueDate.ToString("dd MMM yyyy")</strong>
+            </div>
+            <div>
+                <span>Maximum Marks</span>
+                <strong>@a.MaxMarks.ToString("0.##")</strong>
+            </div>
+            <div>
+                <span>Submissions Allowed</span>
+                <strong>@(a.AllowSubmissions ? "Yes" : "Disabled")</strong>
+            </div>
+            <div>
+                <span>Status</span>
+                <strong>@(!a.IsActive ? "Inactive" : Model.IsOverdue ? "Deadline Passed" : "Open")</strong>
+            </div>
+        </div>
+
+        <h3 style="margin:18px 0 8px;color:var(--primary);">Assignment Instructions</h3>
+        <div class="assignment-instructions">@a.Instructions</div>
+
+        @if (!string.IsNullOrWhiteSpace(a.AttachmentStoredPath))
+        {
+            <div class="assignment-file-box">
+                <div>
+                    <strong>Supporting Resource:</strong> @(a.AttachmentFileName ?? "Assignment Attachment")
+                </div>
+                <a asp-action="DownloadAttachment" asp-route-id="@a.Id" class="btn btn-outline btn-sm">
+                    <span class="co-icon" style="--icon-url: url('/Icons/download.svg');" aria-hidden="true"></span>
+                    <span>Download Resource</span>
+                </a>
+            </div>
+        }
+    </div>
+
+    @if (isStudent)
+    {
+        <div class="content-card">
+            <h2 style="margin-top:0;color:var(--primary);">My Submission</h2>
+            @if (Model.MySubmission != null)
+            {
+                var sub = Model.MySubmission;
+                <div class="details-grid">
+                    <div>
+                        <span>Status</span>
+                        <strong>@sub.Status</strong>
+                    </div>
+                    <div>
+                        <span>Submitted On</span>
+                        <strong>@sub.SubmittedAt.ToString("dd MMM yyyy, hh:mm tt")</strong>
+                    </div>
+                    <div>
+                        <span>Marks Awarded</span>
+                        <strong>@(sub.MarksObtained.HasValue ? $"{sub.MarksObtained.Value:0.##} / {a.MaxMarks:0.##}" : "Pending Evaluation")</strong>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(sub.SubmissionNotes))
+                {
+                    <p><strong>Your Notes:</strong> @sub.SubmissionNotes</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(sub.TeacherFeedback))
+                {
+                    <div class="assignment-instructions" style="margin-top:10px;"><strong>Teacher Feedback:</strong> @sub.TeacherFeedback</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(sub.FileStoredPath))
+                {
+                    <div class="assignment-file-box">
+                        <span>Uploaded File: <strong>@(sub.FileOriginalName ?? "Submission File")</strong></span>
+                        <a asp-action="DownloadSubmissionFile" asp-route-submissionId="@sub.Id" class="btn btn-outline btn-sm">Download My File</a>
+                    </div>
+                }
+            }
+            else if (Model.CanSubmit)
+            {
+                <form asp-action="Submit" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="AssignmentId" value="@a.Id" />
+                    <div class="form-grid">
+                        <div class="form-group" style="grid-column: 1 / -1;">
+                            <label for="SubmissionNotes">Written Response / Submission Notes</label>
+                            <textarea id="SubmissionNotes" name="SubmissionNotes" rows="4" maxlength="2000" placeholder="Write your answer or summary here..."></textarea>
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1;">
+                            <label for="SubmissionFile">Upload Submission File (PDF, DOC, DOCX, TXT, JPG, PNG, ZIP up to 10 MB)</label>
+                            <input id="SubmissionFile" name="SubmissionFile" type="file" accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.zip" />
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <span class="co-icon" style="--icon-url: url('/Icons/upload.svg');" aria-hidden="true"></span>
+                            <span>Submit Assignment</span>
+                        </button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <div class="alert alert-warning" role="status">
+                    <span>Submissions are currently closed for this assignment.</span>
+                </div>
+            }
+        </div>
+    }
+    else if (isParent)
+    {
+        <div class="content-card">
+            <h2 style="margin-top:0;color:var(--primary);">Linked Children Submission Status</h2>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Child</th>
+                            <th>Status</th>
+                            <th>Submitted At</th>
+                            <th>Marks</th>
+                            <th>Teacher Feedback</th>
+                            <th>File</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Model.ChildSubmissions)
+                        {
+                            var child = entry.Student;
+                            var sub = entry.Submission;
+                            var status = sub == null ? (Model.IsOverdue ? "Overdue" : "Pending") : sub.Status;
+                            <tr>
+                                <td><strong>@child.FirstName @child.LastName</strong> (@child.AdmissionNumber)</td>
+                                <td><span class="status-badge @(status == "Evaluated" ? "badge-success" : status == "Submitted" ? "badge-info" : status == "Overdue" ? "badge-danger" : "badge-warning")">@status</span></td>
+                                <td>@(sub != null ? sub.SubmittedAt.ToString("dd MMM yyyy, hh:mm tt") : "-")</td>
+                                <td>@(sub?.MarksObtained.HasValue == true ? $"{sub.MarksObtained.Value:0.##} / {a.MaxMarks:0.##}" : "-")</td>
+                                <td>@(sub?.TeacherFeedback ?? "-")</td>
+                                <td>
+                                    @if (sub != null && !string.IsNullOrWhiteSpace(sub.FileStoredPath))
+                                    {
+                                        <a asp-action="DownloadSubmissionFile" asp-route-submissionId="@sub.Id" class="btn btn-outline btn-sm">Download</a>
+                                    }
+                                    else
+                                    {
+                                        <span>-</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else if (Model.CanManage)
+    {
+        <div class="content-card">
+            <div class="section-heading">
+                <h2>Student Submissions (@Model.AllSubmissions.Count / @Model.TotalEligibleStudents)</h2>
+            </div>
+
+            @if (Model.AllSubmissions.Any())
+            {
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Submitted</th>
+                                <th>Notes &amp; File</th>
+                                <th>Status</th>
+                                <th>Evaluate (Max @a.MaxMarks.ToString("0.##"))</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sub in Model.AllSubmissions)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@(sub.Student != null ? $"{sub.Student.FirstName} {sub.Student.LastName}" : "-")</strong>
+                                        <div class="text-muted" style="font-size:12px;">@(sub.Student?.AdmissionNumber ?? "-") • @(sub.Student?.Section?.Name ?? "-")</div>
+                                    </td>
+                                    <td>@sub.SubmittedAt.ToString("dd MMM yyyy, hh:mm tt")</td>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(sub.SubmissionNotes))
+                                        {
+                                            <div style="margin-bottom:4px;">@sub.SubmissionNotes</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(sub.FileStoredPath))
+                                        {
+                                            <a asp-action="DownloadSubmissionFile" asp-route-submissionId="@sub.Id" class="btn btn-outline btn-sm">Download (@sub.FileOriginalName)</a>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="status-badge @(sub.Status == "Evaluated" ? "badge-success" : "badge-info")">@sub.Status</span>
+                                        @if (sub.MarksObtained.HasValue)
+                                        {
+                                            <div style="margin-top:4px;font-weight:700;">@sub.MarksObtained.Value.ToString("0.##") / @a.MaxMarks.ToString("0.##")</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <form asp-action="Evaluate" method="post" class="assignment-eval-form">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="submissionId" value="@sub.Id" />
+                                            <input type="number" name="marksObtained" step="0.5" min="0" max="@a.MaxMarks" value="@(sub.MarksObtained?.ToString("0.##") ?? "")" placeholder="Marks" required />
+                                            <input type="text" name="teacherFeedback" value="@sub.TeacherFeedback" placeholder="Teacher feedback..." maxlength="1000" />
+                                            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>No student submissions have been uploaded yet for this assignment.</p>
+                </div>
+            }
+        </div>
+    }
+</section>
+

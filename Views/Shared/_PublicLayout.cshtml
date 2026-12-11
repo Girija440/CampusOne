@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>@ViewData["Title"] - CampusOne</title>
+
+    <link rel="icon" type="image/svg+xml" href="~/Icons/campusone-favicon.svg" />
+    <link rel="stylesheet" href="~/CSS/site.css" />
+    <link rel="stylesheet" href="~/CSS/layout.css" />
+    <link rel="stylesheet" href="~/CSS/forms.css" />
+    <link rel="stylesheet" href="~/CSS/admission.css" />
+    <link rel="stylesheet" href="~/CSS/responsive.css" />
+
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+
+<body class="public-page">
+    <header class="public-header">
+        <div class="public-header-inner">
+            <a asp-controller="Account" asp-action="Login" class="public-brand">
+                <img src="~/Images/campusone-logo.svg" alt="CampusOne" />
+            </a>
+
+            <nav class="public-nav" aria-label="Public Navigation">
+                <a asp-controller="Admission" asp-action="Apply">Apply</a>
+                <a asp-controller="Admission" asp-action="Track">Track Application</a>
+                <a asp-controller="Account" asp-action="Login" class="btn btn-primary">Sign In</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="public-main">
+        @RenderBody()
+    </main>
+
+    <footer class="public-footer">
+        <p>&copy; <span data-current-year>2026</span> CampusOne — Your Entire Campus. One Intelligent Platform.</p>
+    </footer>
+
+    <script src="~/Script/site.js"></script>
+    <script src="~/Script/validation.js"></script>
+    <script src="~/Script/admission.js"></script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
+

@@ -1,0 +1,370 @@
+﻿@model IEnumerable<TimetableViewModel>
+
+@{
+    ViewData["Title"] = "Timetable";
+    var isAdmin = User.IsInRole("Admin");
+    var isTeacher = User.IsInRole("Teacher");
+    var isStudent = User.IsInRole("Student");
+    var isParent = !isAdmin && !isTeacher && !isStudent;
+
+    var academicYears = ViewBag.AcademicYears as IEnumerable<CampusOne.Models.AcademicYear> ?? Array.Empty<CampusOne.Models.AcademicYear>();
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var sections = ViewBag.Sections as IEnumerable<CampusOne.Models.Section> ?? Array.Empty<CampusOne.Models.Section>();
+    var teachers = ViewBag.Teachers as IEnumerable<CampusOne.Models.Teacher> ?? Array.Empty<CampusOne.Models.Teacher>();
+    var parentChildren = ViewBag.ParentChildren as IEnumerable<CampusOne.Models.Student> ?? Array.Empty<CampusOne.Models.Student>();
+    var days = ViewBag.Days as string[] ?? new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+    var currentTeacher = ViewBag.CurrentTeacher as CampusOne.Models.Teacher;
+    var currentStudent = ViewBag.CurrentStudent as CampusOne.Models.Student;
+
+    int? selectedYearId = ViewBag.SelectedAcademicYearId as int?;
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+    int? selectedGroupId = ViewBag.SelectedGroupId as int?;
+    int? selectedSectionId = ViewBag.SelectedSectionId as int?;
+    int? selectedTeacherId = ViewBag.SelectedTeacherId as int?;
+    int? selectedStudentId = ViewBag.SelectedStudentId as int?;
+    string? selectedDayOfWeek = ViewBag.SelectedDayOfWeek as string;
+
+    var entries = (Model ?? Array.Empty<TimetableViewModel>()).ToList();
+    var displayDays = !string.IsNullOrWhiteSpace(selectedDayOfWeek) && days.Contains(selectedDayOfWeek, StringComparer.OrdinalIgnoreCase)
+        ? days.Where(d => string.Equals(d, selectedDayOfWeek, StringComparison.OrdinalIgnoreCase)).ToArray()
+        : days;
+    var periodNumbers = entries.Select(e => e.PeriodNumber).Distinct().OrderBy(p => p).ToList();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/CSS/timetable.css" />
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Class Timetable</h1>
+            <p>
+                @(isAdmin
+                    ? "Manage weekly classroom schedules across academic years, standards, streams, sections, teachers, and rooms."
+                    : isTeacher
+                        ? "View your assigned weekly teaching schedule, periods, classes, and classrooms."
+                        : isStudent
+                            ? "View your weekly class periods, subjects, teachers, and classrooms."
+                            : "View the weekly class timetable for your linked children.")
+            </p>
+        </div>
+        <div class="timetable-header-actions no-print">
+            @if (entries.Any())
+            {
+                <button type="button" class="btn btn-outline" onclick="window.print();">
+                    <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
+                    <span>Print Timetable</span>
+                </button>
+            }
+            @if (isAdmin)
+            {
+                <a asp-action="Create" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Add Timetable Slot</span>
+                </a>
+            }
+        </div>
+    </div>
+
+    @if (isTeacher && currentTeacher != null)
+    {
+        <div class="timetable-scope-banner">
+            <div>
+                <div class="timetable-scope-title">Teaching Schedule — @currentTeacher.FullName (@currentTeacher.EmployeeNumber)</div>
+                <div class="timetable-scope-sub">Showing only periods assigned to your teaching profile.</div>
+            </div>
+            <span class="timetable-count-pill">@entries.Count Period(s)</span>
+        </div>
+    }
+    else if (isStudent && currentStudent != null)
+    {
+        <div class="timetable-scope-banner">
+            <div>
+                <div class="timetable-scope-title">
+                    @currentStudent.FirstName @currentStudent.LastName • @(currentStudent.AcademicClass?.Name ?? "-")
+                    @(currentStudent.AcademicGroup != null ? $" ({currentStudent.AcademicGroup.Name})" : "")
+                    – @(currentStudent.Section?.Name ?? "-") Section
+                </div>
+                <div class="timetable-scope-sub">Showing your class and section timetable.</div>
+            </div>
+            <span class="timetable-count-pill">@entries.Count Period(s)</span>
+        </div>
+    }
+
+    <div class="content-card no-print">
+        <form method="get" asp-action="Index">
+            <div class="form-grid">
+                @if (isAdmin)
+                {
+                    <div class="form-group">
+                        <label for="academicYearId">Academic Year</label>
+                        <select id="academicYearId" name="academicYearId" data-filter-year>
+                            <option value="">All Academic Years</option>
+                            @foreach (var y in academicYears)
+                            {
+                                <option value="@y.Id" selected="@(selectedYearId == y.Id ? "selected" : null)">@y.Name@(y.IsCurrent ? " (Current)" : "")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="classId">Standard</label>
+                        <select id="classId" name="classId" data-filter-class>
+                            <option value="">All Standards</option>
+                            @foreach (var c in classes)
+                            {
+                                <option value="@c.Id"
+                                        data-year-id="@c.AcademicYearId"
+                                        data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")"
+                                        selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group" data-group-wrapper>
+                        <label for="groupId">Stream / Group</label>
+                        <select id="groupId" name="groupId" data-filter-group>
+                            <option value="">All Streams</option>
+                            @foreach (var g in groups)
+                            {
+                                <option value="@g.Id" data-class-id="@g.AcademicClassId" selected="@(selectedGroupId == g.Id ? "selected" : null)">@g.AcademicClass?.Name – @g.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="sectionId">Section</label>
+                        <select id="sectionId" name="sectionId" data-filter-section>
+                            <option value="">All Sections</option>
+                            @foreach (var s in sections)
+                            {
+                                var label = s.AcademicGroup != null
+                                    ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
+                                    : $"{s.AcademicClass?.Name} – {s.Name}";
+                                <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId" selected="@(selectedSectionId == s.Id ? "selected" : null)">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="teacherId">Teacher</label>
+                        <select id="teacherId" name="teacherId">
+                            <option value="">All Teachers</option>
+                            @foreach (var t in teachers)
+                            {
+                                <option value="@t.Id" selected="@(selectedTeacherId == t.Id ? "selected" : null)">@t.FullName (@t.EmployeeNumber)</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (isParent && parentChildren.Any())
+                {
+                    <div class="form-group">
+                        <label for="studentId">Linked Child</label>
+                        <select id="studentId" name="studentId" data-auto-submit>
+                            <option value="">All Linked Children</option>
+                            @foreach (var child in parentChildren)
+                            {
+                                var childLabel = $"{child.FirstName} {child.LastName} ({child.AcademicClass?.Name ?? "-"} – {child.Section?.Name ?? "-"})";
+                                <option value="@child.Id" selected="@(selectedStudentId == child.Id ? "selected" : null)">@childLabel</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-group">
+                        <label for="academicYearId">Academic Year</label>
+                        <select id="academicYearId" name="academicYearId">
+                            <option value="">All Academic Years</option>
+                            @foreach (var y in academicYears)
+                            {
+                                <option value="@y.Id" selected="@(selectedYearId == y.Id ? "selected" : null)">@y.Name@(y.IsCurrent ? " (Current)" : "")</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="form-group">
+                    <label for="dayOfWeek">Weekday</label>
+                    <select id="dayOfWeek" name="dayOfWeek">
+                        <option value="">All Weekdays</option>
+                        @foreach (var d in days)
+                        {
+                            <option value="@d" selected="@(string.Equals(selectedDayOfWeek, d, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@d</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-secondary">Reset</a>
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/filter.svg');" aria-hidden="true"></span>
+                    <span>Filter Timetable</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        @if (entries.Any())
+        {
+            <div class="timetable-toolbar-row">
+                <div class="timetable-view-tabs" role="tablist" aria-label="Timetable View Mode">
+                    <button type="button" class="timetable-view-tab active" data-timetable-view-tab="grid" role="tab" aria-selected="true">Weekly Grid</button>
+                    <button type="button" class="timetable-view-tab" data-timetable-view-tab="list" role="tab" aria-selected="false">List View</button>
+                </div>
+                <span class="timetable-count-pill">@entries.Count Scheduled Period(s)</span>
+            </div>
+
+            <div class="timetable-pane" id="timetableGridView" data-timetable-view-pane="grid">
+                <div class="timetable-container">
+                    <table class="timetable-matrix">
+                        <thead>
+                            <tr>
+                                <th class="period-col">Period</th>
+                                @foreach (var day in displayDays)
+                                {
+                                    <th>@day</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var periodNo in periodNumbers)
+                            {
+                                var periodSample = entries.Where(e => e.PeriodNumber == periodNo).OrderBy(e => e.StartTime).FirstOrDefault();
+                                <tr>
+                                    <td class="timetable-period-cell">
+                                        <span class="timetable-period-badge">Period @periodNo</span>
+                                        @if (periodSample != null)
+                                        {
+                                            <span class="timetable-period-time">@periodSample.StartTime.ToString(@"hh\:mm") – @periodSample.EndTime.ToString(@"hh\:mm")</span>
+                                        }
+                                    </td>
+                                    @foreach (var day in displayDays)
+                                    {
+                                        var cellSlots = entries
+                                            .Where(e => e.PeriodNumber == periodNo && string.Equals(e.DayOfWeek, day, StringComparison.OrdinalIgnoreCase))
+                                            .OrderBy(e => e.StartTime)
+                                            .ToList();
+                                        <td>
+                                            @if (cellSlots.Any())
+                                            {
+                                                <div class="timetable-slot-stack">
+                                                    @foreach (var slot in cellSlots)
+                                                    {
+                                                        <div class="timetable-slot-card">
+                                                            <span class="timetable-slot-subject">@slot.SubjectName</span>
+                                                            <div class="timetable-slot-meta">
+                                                                <strong>@slot.ClassName</strong> – @slot.SectionName
+                                                                @if (!string.IsNullOrWhiteSpace(slot.GroupName))
+                                                                {
+                                                                    <span>(@slot.GroupName)</span>
+                                                                }
+                                                            </div>
+                                                            <div class="timetable-slot-submeta">@slot.TeacherName</div>
+                                                            <div class="timetable-slot-submeta">@slot.StartTime.ToString(@"hh\:mm") – @slot.EndTime.ToString(@"hh\:mm") • Room @slot.RoomNumber</div>
+                                                            @if (isAdmin)
+                                                            {
+                                                                <div class="timetable-slot-actions no-print">
+                                                                    <a asp-action="Edit" asp-route-id="@slot.Id" class="btn btn-outline btn-sm">Edit</a>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="timetable-empty-cell">—</div>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="timetable-pane" id="timetableListView" data-timetable-view-pane="list" hidden>
+                <div class="table-toolbar">
+                    <div class="search-input-wrap">
+                        <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                        <input type="search" data-table-search="#timetableTable" placeholder="Search subject, teacher, day, standard, year, or room..." autocomplete="off" />
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="data-table" id="timetableTable">
+                        <thead>
+                            <tr>
+                                <th>Academic Year</th>
+                                <th>Day</th>
+                                <th>Period</th>
+                                <th>Time</th>
+                                <th>Standard &amp; Stream</th>
+                                <th>Section</th>
+                                <th>Subject</th>
+                                <th>Teacher</th>
+                                <th>Room</th>
+                                @if (isAdmin)
+                                {
+                                    <th>Actions</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var schedule in entries)
+                            {
+                                <tr>
+                                    <td>@schedule.AcademicYearName</td>
+                                    <td><strong>@schedule.DayOfWeek</strong></td>
+                                    <td>P@schedule.PeriodNumber</td>
+                                    <td>@schedule.StartTime.ToString(@"hh\:mm") – @schedule.EndTime.ToString(@"hh\:mm")</td>
+                                    <td>
+                                        <strong>@schedule.ClassName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(schedule.GroupName))
+                                        {
+                                            <div><span class="status-badge badge-info">@schedule.GroupName</span></div>
+                                        }
+                                    </td>
+                                    <td><span class="status-badge badge-neutral">@schedule.SectionName</span></td>
+                                    <td><span class="timetable-subject">@schedule.SubjectName</span></td>
+                                    <td>@schedule.TeacherName</td>
+                                    <td>@schedule.RoomNumber</td>
+                                    @if (isAdmin)
+                                    {
+                                        <td class="table-actions">
+                                            <a asp-action="Edit" asp-route-id="@schedule.Id" class="btn btn-outline btn-sm">Edit</a>
+                                            <form asp-action="Delete" method="post" onsubmit="return confirm('Delete this timetable entry?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@schedule.Id" />
+                                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                            </form>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-attendance.webp" alt="No timetable schedules" />
+                <h3>No timetable schedules available</h3>
+                <p>@(isAdmin ? "Create timetable periods with conflict checking using the button above." : "No timetable entries match your role allocation or selected filter yet.")</p>
+                @if (isAdmin)
+                {
+                    <a asp-action="Create" class="btn btn-primary">Add Timetable Slot</a>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/Script/timetable.js"></script>
+}

@@ -1,0 +1,175 @@
+﻿@model IEnumerable<CampusOne.Models.Section>
+
+@{
+    ViewData["Title"] = "Sections & Class Teachers";
+    var classes = ViewBag.Classes as IEnumerable<CampusOne.Models.AcademicClass> ?? Array.Empty<CampusOne.Models.AcademicClass>();
+    var groups = ViewBag.Groups as IEnumerable<CampusOne.Models.AcademicGroup> ?? Array.Empty<CampusOne.Models.AcademicGroup>();
+    var teachers = ViewBag.Teachers as IEnumerable<CampusOne.Models.Teacher> ?? Array.Empty<CampusOne.Models.Teacher>();
+    int? selectedClassId = ViewBag.SelectedClassId as int?;
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Sections &amp; Class Teachers</h1>
+            <p>Organize sections (A, B, C) for each standard and stream, and assign a dedicated Class Teacher.</p>
+        </div>
+        <div class="quick-actions-grid" style="margin-top: 0;">
+            <a asp-action="Classes" class="btn btn-outline">Standards</a>
+            <a asp-action="Groups" class="btn btn-outline">Streams / Groups</a>
+            <a asp-action="Subjects" class="btn btn-outline">Subjects</a>
+        </div>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Add New Section</h2>
+        </div>
+        <form asp-action="CreateSection" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="academicClassId">Standard</label>
+                    <select id="academicClassId" name="academicClassId" data-filter-class required>
+                        <option value="">Select Standard</option>
+                        @foreach (var c in classes.Where(c => c.IsActive))
+                        {
+                            <option value="@c.Id"
+                                    data-higher-secondary="@(c.IsHigherSecondary ? "true" : "false")"
+                                    selected="@(selectedClassId == c.Id ? "selected" : null)">
+                                @c.Name (@(c.AcademicYear?.Name ?? "-"))
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group" data-group-wrapper>
+                    <label for="academicGroupId">Stream / Group (11th &amp; 12th)</label>
+                    <select id="academicGroupId" name="academicGroupId" data-filter-group>
+                        <option value="">No Stream (1st–10th Standard)</option>
+                        @foreach (var g in groups.Where(g => g.IsActive))
+                        {
+                            <option value="@g.Id" data-class-id="@g.AcademicClassId">@g.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="sectionName">Section Name</label>
+                    <input id="sectionName" name="name" type="text" placeholder="e.g. A" required />
+                </div>
+                <div class="form-group">
+                    <label for="classTeacherId">Class Teacher (Optional)</label>
+                    <select id="classTeacherId" name="classTeacherId">
+                        <option value="">Select Class Teacher</option>
+                        @foreach (var t in teachers)
+                        {
+                            <option value="@t.Id">@t.FullName (@t.EmployeeNumber)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <span class="co-icon" style="--icon-url: url('/Icons/add-new.svg');" aria-hidden="true"></span>
+                    <span>Create Section</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Configured Sections</h2>
+        </div>
+
+        <form method="get" asp-action="Sections" class="table-toolbar" style="gap:12px;flex-wrap:wrap;">
+            <div class="search-input-wrap">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search" data-table-search="#sectionsTable" placeholder="Search sections, standards, or class teachers..." autocomplete="off" />
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <select name="classId" data-auto-submit aria-label="Filter by Standard">
+                    <option value="">All Standards</option>
+                    @foreach (var c in classes)
+                    {
+                        <option value="@c.Id" selected="@(selectedClassId == c.Id ? "selected" : null)">@c.Name</option>
+                    }
+                </select>
+                @if (selectedClassId.HasValue)
+                {
+                    <a asp-action="Sections" class="btn btn-outline btn-sm">Clear</a>
+                }
+            </div>
+        </form>
+
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table" id="sectionsTable">
+                    <thead>
+                        <tr>
+                            <th>Section Display</th>
+                            <th>Standard</th>
+                            <th>Stream / Group</th>
+                            <th>Section</th>
+                            <th>Class Teacher</th>
+                            <th>Students</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model)
+                        {
+                            var displayLabel = s.AcademicGroup != null
+                                ? $"{s.AcademicClass?.Name} – {s.AcademicGroup.Name} – {s.Name} Section"
+                                : $"{s.AcademicClass?.Name} – {s.Name} Section";
+                            <tr>
+                                <td><strong>@displayLabel</strong></td>
+                                <td>@(s.AcademicClass?.Name ?? "-")</td>
+                                <td>@(s.AcademicGroup?.Name ?? "-")</td>
+                                <td><span class="status-badge badge-neutral">@s.Name</span></td>
+                                <td>
+                                    @if (s.ClassTeacher != null)
+                                    {
+                                        <span>@s.ClassTeacher.FullName</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Unassigned</span>
+                                    }
+                                </td>
+                                <td>@s.Students.Count(st => st.IsActive)</td>
+                                <td>
+                                    <span class="status-badge @(s.IsActive ? "badge-success" : "badge-neutral")">
+                                        @(s.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="table-actions">
+                                    <a asp-action="EditSection" asp-route-id="@s.Id" class="btn btn-secondary btn-sm">Edit / Assign Teacher</a>
+                                    <form asp-action="ToggleSectionActive" method="post" style="display:inline;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id" />
+                                        <button type="submit" class="btn btn-outline btn-sm">@(s.IsActive ? "Deactivate" : "Activate")</button>
+                                    </form>
+                                    <form asp-action="DeleteSection" method="post" onsubmit="return confirm('Delete section @displayLabel?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state-card">
+                <img src="~/Images/empty-documents.webp" alt="No sections configured" />
+                <h3>No sections available for this filter</h3>
+                <p>Select another standard or add a new section above.</p>
+            </div>
+        }
+    </div>
+</section>

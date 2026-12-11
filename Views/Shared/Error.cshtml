@@ -1,0 +1,27 @@
+﻿@{
+    ViewData["Title"] = "Error";
+    Layout = "_LoginLayout";
+}
+
+<div class="auth-card error-card">
+    <div class="auth-illustration-wrap">
+        <img src="~/Images/error-illustration.webp" alt="Unexpected error" />
+    </div>
+
+    <div class="auth-brand">
+        <img src="~/Images/campusone-logo.svg"
+             alt="CampusOne"
+             class="auth-card-logo" />
+        <h1>Something Went Wrong</h1>
+        <p>
+            We couldn't complete your request.
+            Please try again later.
+        </p>
+    </div>
+
+    <a asp-controller="Dashboard"
+       asp-action="Index"
+       class="btn btn-primary auth-submit-btn">
+        Return to Dashboard
+    </a>
+</div>
