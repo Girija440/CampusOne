@@ -1,6 +1,19 @@
-﻿namespace CampusOne
-{
-    public class _
-    {
-    }
-}
+﻿
+.git
+.github
+.vs
+.vscode
+bin
+obj
+App_Data
+.env
+.env.*
+secrets.json
+appsettings.Development.json
+appsettings.*.local.json
+*.user
+*.suo
+*.pfx
+*.key
+*.pem
+*.log
