@@ -13,6 +13,11 @@ namespace CampusOne.Data
         {
         }
 
+        protected ApplicationDbContext(DbContextOptions options)
+            : base(options)
+        {
+        }
+
         // =====================================
         // ACADEMIC MANAGEMENT
         // =====================================
@@ -86,6 +91,8 @@ namespace CampusOne.Data
         {
             base.OnModelCreating(builder);
 
+            var isNpgsql = Database.IsNpgsql();
+
             // =====================================
             // PRIMARY KEYS AND UNIQUE INDEXES
             // =====================================
@@ -108,7 +115,7 @@ namespace CampusOne.Data
             builder.Entity<Student>()
                 .HasIndex(s => s.AdmissionId)
                 .IsUnique()
-                .HasFilter("[AdmissionId] IS NOT NULL");
+                .HasFilter(isNpgsql ? "\"AdmissionId\" IS NOT NULL" : "[AdmissionId] IS NOT NULL");
 
             builder.Entity<Student>()
                 .HasIndex(s => s.AdmissionNumber)
@@ -133,7 +140,7 @@ namespace CampusOne.Data
             builder.Entity<Payment>()
                 .HasIndex(p => p.ReceiptNumber)
                 .IsUnique()
-                .HasFilter("[ReceiptNumber] IS NOT NULL");
+                .HasFilter(isNpgsql ? "\"ReceiptNumber\" IS NOT NULL" : "[ReceiptNumber] IS NOT NULL");
 
             builder.Entity<Notification>()
                 .HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
@@ -567,6 +574,21 @@ namespace CampusOne.Data
                 .HasForeignKey(e => e.AcademicClassId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            if (isNpgsql)
+            {
+                // Preserve wall-clock DateTime behavior (DateTime.Today / Unspecified form dates / UtcNow) on PostgreSQL
+                foreach (var entityType in builder.Model.GetEntityTypes())
+                {
+                    foreach (var property in entityType.GetProperties())
+                    {
+                        if (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?))
+                        {
+                            property.SetColumnType("timestamp without time zone");
+                        }
+                    }
+                }
+            }
         }
     }
 }

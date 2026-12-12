@@ -3,25 +3,40 @@ using System.IO;
 using CampusOne.Data;
 using CampusOne.Models;
 using CampusOne.Interfaces;
+using Microsoft.EntityFrameworkCore;
 using CampusOne.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
 // --------------------------------------------------
 // 1. DATABASE CONNECTION
 // --------------------------------------------------
+var useSupabase = builder.Configuration.GetValue<bool>("DatabaseSettings:UseSupabase");
+var connectionName = useSupabase ? "SupabaseConnection" : "DefaultConnection";
+var connectionString = builder.Configuration.GetConnectionString(connectionName);
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException(
-        "Connection string 'DefaultConnection' not found.");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        $"Connection string '{connectionName}' was not found or is empty. Configure it via User Secrets in Development or environment variables in Production.");
+}
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+if (useSupabase)
+{
+    builder.Services.AddDbContext<ApplicationDbContext, PostgresApplicationDbContext>(options =>
+        options.UseNpgsql(connectionString));
+}
+else
+{
+    builder.Services.AddDbContext<ApplicationDbContext>(options =>
+        options.UseSqlServer(connectionString));
+}
 
 
 // --------------------------------------------------
@@ -203,18 +218,23 @@ app.UseForwardedHeaders();
 
 
 // --------------------------------------------------
-// 6B. DATABASE ROLE INITIALIZATION
+// 6B. DATABASE MIGRATION & INITIALIZATION
 // --------------------------------------------------
 
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
     try
     {
         var context = services.GetRequiredService<ApplicationDbContext>();
+        logger.LogInformation("Database provider selected: {Provider}. Checking pending migrations...",
+            useSupabase ? "PostgreSQL (Supabase)" : "SQL Server");
+
+        await context.Database.MigrateAsync();
+
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-        var logger = services.GetRequiredService<ILogger<Program>>();
         await DbInitializer.InitializeAsync(
             context,
             roleManager,
@@ -225,8 +245,9 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred while seeding Identity roles and test accounts.");
+        logger.LogCritical(ex, "Database migration or initialization failed for provider {Provider}. Application startup aborted.",
+            useSupabase ? "PostgreSQL (Supabase)" : "SQL Server");
+        throw;
     }
 }
 
