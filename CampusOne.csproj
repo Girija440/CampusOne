@@ -19,9 +19,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="CSS/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Script/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Images/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Icons/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Lib/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Folder Include="App_Data\AdmissionDocuments\" />
-    <Folder Include="Images\" />
-    <Folder Include="Icons\" />
     <Folder Include="Lib\" />
   </ItemGroup>
 

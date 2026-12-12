@@ -296,6 +296,11 @@ foreach (var folder in staticFolders)
         builder.Environment.ContentRootPath,
         folder);
 
+    if (!Directory.Exists(folderPath))
+    {
+        folderPath = Path.Combine(AppContext.BaseDirectory, folder);
+    }
+
     if (Directory.Exists(folderPath))
     {
         app.UseStaticFiles(new StaticFileOptions
