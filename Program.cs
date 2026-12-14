@@ -208,7 +208,9 @@ builder.Services.AddResend(options =>
     httpClient.Timeout = TimeSpan.FromSeconds(emailTimeoutSeconds);
 });
 
-builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<EmailService>();
+builder.Services.AddScoped<IEmailService>(sp => sp.GetRequiredService<EmailService>());
+builder.Services.AddScoped<IEmailSender<ApplicationUser>>(sp => sp.GetRequiredService<EmailService>());
 
 
 // --------------------------------------------------
