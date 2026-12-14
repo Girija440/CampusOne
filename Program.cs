@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.FileProviders;
+using Resend;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
@@ -195,6 +196,18 @@ builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILeaveService, LeaveService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+
+var emailTimeoutSeconds = Math.Clamp(builder.Configuration.GetValue<int?>("EmailSettings:TimeoutSeconds") ?? 12, 3, 60);
+builder.Services.AddResend(options =>
+{
+    options.ApiToken = builder.Configuration["RESEND_API_KEY"]?.Trim() ?? string.Empty;
+    options.ThrowExceptions = false;
+})
+.ConfigureHttpClient(httpClient =>
+{
+    httpClient.Timeout = TimeSpan.FromSeconds(emailTimeoutSeconds);
+});
+
 builder.Services.AddScoped<IEmailService, EmailService>();
 
 

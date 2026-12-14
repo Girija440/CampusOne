@@ -997,7 +997,11 @@ namespace CampusOne.Controllers
                     return RedirectToAction(nameof(ForgotPassword));
                 }
 
-                var emailSent = await _emailService.SendPasswordResetEmailAsync(user.Email!, user.FullName, resetUrl);
+                var emailSent = await _emailService.SendPasswordResetEmailAsync(
+                    user.Email!,
+                    user.FullName,
+                    resetUrl,
+                    HttpContext?.RequestAborted ?? CancellationToken.None);
                 if (!emailSent)
                 {
                     _logger.LogWarning("Password reset email delivery failed for user {UserId}.", user.Id);
