@@ -109,6 +109,30 @@
 .auth-submit-btn {
     width: 100%;
     height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.auth-submit-btn:disabled {
+    opacity: 0.78;
+    cursor: wait;
+}
+
+.btn-submit-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #FFFFFF;
+    border-radius: 50%;
+    animation: googleBtnSpin 0.7s linear infinite;
+    display: none;
+    flex-shrink: 0;
+}
+
+.auth-submit-btn.is-loading .btn-submit-spinner {
+    display: inline-block;
 }
 
 .auth-divider {

@@ -141,13 +141,22 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         ForwardedHeaders.XForwardedHost;
 
     // Preserve default loopback proxy trust (127.0.0.1 and ::1) for local ngrok agent;
-    // do not blindly clear KnownProxies/KnownIPNetworks.
-    options.ForwardLimit = 1;
+    // in non-development hosting (e.g., Render), trust internal private reverse-proxy subnets.
+    options.ForwardLimit = 2;
     options.RequireHeaderSymmetry = false;
+
+    if (!builder.Environment.IsDevelopment())
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("100.64.0.0/10"));
+    }
 
     options.AllowedHosts.Add("localhost");
     options.AllowedHosts.Add("127.0.0.1");
     options.AllowedHosts.Add("[::1]");
+    options.AllowedHosts.Add("*.onrender.com");
     options.AllowedHosts.Add("*.ngrok-free.dev");
     options.AllowedHosts.Add("*.ngrok-free.app");
     options.AllowedHosts.Add("*.ngrok.dev");

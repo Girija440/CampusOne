@@ -959,19 +959,53 @@ namespace CampusOne.Controllers
             {
                 var token = await _userManager.GeneratePasswordResetTokenAsync(user);
                 var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
-                var resetUrl = Url.Action(
-                    nameof(ResetPassword),
-                    "Account",
-                    new { email = user.Email, code = encodedToken },
-                    Request.Scheme,
-                    Request.Host.Value);
 
-                if (!string.IsNullOrWhiteSpace(resetUrl))
+                var config = HttpContext?.RequestServices.GetService<IConfiguration>();
+                var publicBaseUrl = config?["EmailSettings:PublicBaseUrl"]?.Trim().TrimEnd('/');
+                string? resetUrl;
+
+                if (!string.IsNullOrWhiteSpace(publicBaseUrl) &&
+                    Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var baseUri))
                 {
-                    await _emailService.SendPasswordResetEmailAsync(user.Email!, user.FullName, resetUrl);
+                    var relativePath = Url.Action(
+                        nameof(ResetPassword),
+                        "Account",
+                        new { email = user.Email, code = encodedToken });
+                    resetUrl = string.IsNullOrWhiteSpace(relativePath)
+                        ? null
+                        : new Uri(baseUri, relativePath).ToString();
+                }
+                else
+                {
+                    var effectiveScheme = Request.IsHttps ||
+                        Request.Host.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
+                            ? "https"
+                            : Request.Scheme;
+
+                    resetUrl = Url.Action(
+                        nameof(ResetPassword),
+                        "Account",
+                        new { email = user.Email, code = encodedToken },
+                        effectiveScheme,
+                        Request.Host.Value);
                 }
 
-                _logger.LogInformation("Password reset workflow triggered for user {UserId}.", user.Id);
+                if (string.IsNullOrWhiteSpace(resetUrl))
+                {
+                    _logger.LogError("Could not generate password reset URL for user {UserId}.", user.Id);
+                    TempData["ErrorMessage"] = "We could not prepare the password reset link right now. Please try again later.";
+                    return RedirectToAction(nameof(ForgotPassword));
+                }
+
+                var emailSent = await _emailService.SendPasswordResetEmailAsync(user.Email!, user.FullName, resetUrl);
+                if (!emailSent)
+                {
+                    _logger.LogWarning("Password reset email delivery failed for user {UserId}.", user.Id);
+                    TempData["ErrorMessage"] = "We could not send the password reset email right now due to an email delivery error. Please try again later or contact your administrator.";
+                    return RedirectToAction(nameof(ForgotPassword));
+                }
+
+                _logger.LogInformation("Password reset email dispatched for user {UserId}.", user.Id);
             }
 
             // Generic confirmation prevents account enumeration regardless of email existence.

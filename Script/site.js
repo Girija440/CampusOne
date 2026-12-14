@@ -204,6 +204,60 @@
         });
     });
 
+    // Loading state & duplicate-submit guard for auth forms (Forgot/Reset Password)
+    document.querySelectorAll("form.auth-loading-form").forEach(form => {
+        form.addEventListener("submit", function (event) {
+            if (event.defaultPrevented) {
+                return;
+            }
+
+            if (typeof form.checkValidity === "function" && !form.checkValidity()) {
+                return;
+            }
+
+            if (window.jQuery && window.jQuery.validator && typeof window.jQuery(form).valid === "function") {
+                if (!window.jQuery(form).valid()) {
+                    return;
+                }
+            }
+
+            const btn = form.querySelector("[data-submit-loading]");
+            if (!btn) return;
+
+            if (btn.disabled || form.dataset.submitting === "true") {
+                event.preventDefault();
+                return;
+            }
+
+            form.dataset.submitting = "true";
+            btn.classList.add("is-loading");
+            btn.disabled = true;
+            const label = btn.querySelector("[data-submit-label]");
+            const loadingText = btn.getAttribute("data-loading-text");
+            if (label && loadingText) {
+                if (!label.dataset.originalText) {
+                    label.dataset.originalText = label.textContent;
+                }
+                label.textContent = loadingText;
+            }
+        });
+    });
+
+    // Reset loading states if restored from browser back-forward cache
+    window.addEventListener("pageshow", function () {
+        document.querySelectorAll("form.auth-loading-form, form.google-auth-form").forEach(form => {
+            delete form.dataset.submitting;
+            form.querySelectorAll("[data-submit-loading], [data-google-btn]").forEach(btn => {
+                btn.disabled = false;
+                btn.classList.remove("is-loading");
+                const label = btn.querySelector("[data-submit-label]");
+                if (label && label.dataset.originalText) {
+                    label.textContent = label.dataset.originalText;
+                }
+            });
+        });
+    });
+
     // Auto-submit forms on filter select changes without inline Razor JS
     document.querySelectorAll("[data-auto-submit]").forEach(control => {
         control.addEventListener("change", function () {
