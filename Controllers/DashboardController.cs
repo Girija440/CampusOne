@@ -15,6 +15,8 @@ namespace CampusOne.Controllers
         private readonly IDashboardService _dashboardService;
         private readonly IAnnouncementService _announcementService;
         private readonly IAdmissionService _admissionService;
+        private readonly INotificationService _notificationService;
+        private readonly IAdminPasswordResetService _adminPasswordResetService;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
@@ -22,12 +24,16 @@ namespace CampusOne.Controllers
             IDashboardService dashboardService,
             IAnnouncementService announcementService,
             IAdmissionService admissionService,
+            INotificationService notificationService,
+            IAdminPasswordResetService adminPasswordResetService,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _dashboardService = dashboardService;
             _announcementService = announcementService;
             _admissionService = admissionService;
+            _notificationService = notificationService;
+            _adminPasswordResetService = adminPasswordResetService;
             _context = context;
             _userManager = userManager;
         }
@@ -82,6 +88,23 @@ namespace CampusOne.Controllers
 
             if (User.IsInRole("Admin"))
             {
+                model.PendingPasswordResetRequests = await _adminPasswordResetService.GetPendingRequestCountAsync(HttpContext.RequestAborted);
+                if (currentUser != null)
+                {
+                    model.UnreadNotificationsCount = await _notificationService.GetUnreadCountAsync(currentUser.Id);
+                    var recentNotifs = await _notificationService.GetRecentUserNotificationsAsync(currentUser.Id, 5);
+                    model.AdminNotifications = recentNotifs.Select(n => new DashboardNotificationItemViewModel
+                    {
+                        Id = n.Id,
+                        Title = n.Title,
+                        Message = n.Message,
+                        NotificationType = n.NotificationType ?? "General",
+                        OpenUrl = Url.Action("Open", "Notification", new { id = n.Id }) ?? $"/Notification/Open/{n.Id}",
+                        IsRead = n.IsRead,
+                        CreatedAt = n.CreatedAt
+                    }).ToList();
+                }
+
                 var admissions = await _admissionService.GetAllAdmissionsAsync();
                 model.RecentActivities = admissions
                     .Take(5)

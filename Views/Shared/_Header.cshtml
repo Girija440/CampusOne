@@ -67,13 +67,12 @@
             <div class="dropdown-menu notif-dropdown" id="notificationDropdown">
                 <div class="notif-dropdown-header">
                     <strong>Notifications</strong>
-                    @if (unreadCount > 0)
-                    {
+                    <div id="headerNotifMarkAllWrap" class="@(unreadCount == 0 ? "is-hidden" : "")">
                         <form asp-controller="Notification" asp-action="MarkAllRead" method="post" style="margin:0;">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="notif-mark-all-link">Mark all read</button>
                         </form>
-                    }
+                    </div>
                 </div>
 
                 <div class="notif-dropdown-list" id="headerNotifList">
@@ -81,8 +80,10 @@
                     {
                         @foreach (var n in recentNotifications)
                         {
-                            var safeLink = NotificationService.NormalizeSafeLocalLink(n.LinkUrl) ?? "/Notification";
-                            <a href="@safeLink" class="notif-dropdown-item @(n.IsRead ? "" : "unread")">
+                            <a asp-controller="Notification"
+                               asp-action="Open"
+                               asp-route-id="@n.Id"
+                               class="notif-dropdown-item @(n.IsRead ? "" : "unread")">
                                 <div class="notif-dropdown-title">@n.Title</div>
                                 <div class="notif-dropdown-msg">@n.Message</div>
                                 <div class="notif-dropdown-time">@n.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt") • @(n.IsRead ? "Read" : "Unread")</div>
@@ -123,7 +124,7 @@
                 </a>
                 <a asp-controller="Notification" asp-action="Index" class="dropdown-item">
                     <span class="co-icon" style="--icon-url: url('/Icons/notifications.svg');" aria-hidden="true"></span>
-                    <span>Notifications (@unreadCount)</span>
+                    <span>Notifications (<span id="headerNotifMenuCount">@unreadCount</span>)</span>
                 </a>
                 <div class="dropdown-divider"></div>
                 <form asp-controller="Account" asp-action="Logout" method="post">

@@ -1,0 +1,83 @@
+@model CampusOne.ViewModels.ResetCodeIssuedViewModel
+
+@{
+    ViewData["Title"] = "One-Time Reset Code Issued";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>One-Time Password Reset Code Issued</h1>
+            <p>Share this code securely with the verified user. For security, this code is displayed only once and cannot be retrieved again.</p>
+        </div>
+    </div>
+
+    <div class="content-card form-container">
+        <div class="alert alert-warning" role="status" style="margin-bottom:20px;">
+            <span>
+                <strong>Important:</strong> Copy and deliver this code now. Plain-text codes are never stored in the database and will not appear again if you refresh or leave this page.
+            </span>
+        </div>
+
+        @if (Model.RevokedPreviousCount > 0)
+        {
+            <div class="alert alert-success" role="status" style="margin-bottom:20px;">
+                <span>@Model.RevokedPreviousCount previous outstanding reset code(s) were automatically invalidated.</span>
+            </div>
+        }
+
+        <div class="details-grid" style="margin-bottom:24px;">
+            <div>
+                <span>Account Holder</span>
+                <strong>@Model.TargetFullName</strong>
+            </div>
+            <div>
+                <span>Email Address</span>
+                <strong>@Model.TargetEmail</strong>
+            </div>
+            <div>
+                <span>Role</span>
+                <strong><span class="role-pill">@Model.TargetRole</span></strong>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.TargetStudentId))
+            {
+                <div>
+                    <span>Student ID</span>
+                    <strong>@Model.TargetStudentId</strong>
+                </div>
+            }
+            <div>
+                <span>Expires At (UTC)</span>
+                <strong>@Model.ExpiresAtUtc.ToString("dd MMM yyyy HH:mm:ss") UTC (15 minutes)</strong>
+            </div>
+            <div>
+                <span>Security Limits</span>
+                <strong>Single-use &middot; Max 5 attempts</strong>
+            </div>
+        </div>
+
+        <div style="background:var(--surface-subtle, #F6F4FA);border:1px solid var(--border, #EAE5F2);border-radius:12px;padding:22px;text-align:center;margin-bottom:24px;">
+            <div class="text-muted" style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;font-weight:700;margin-bottom:8px;">
+                One-Time Reset Code
+            </div>
+            <div id="issuedResetCode"
+                 style="font-family:Consolas, 'Courier New', monospace;font-size:32px;font-weight:800;letter-spacing:0.16em;color:var(--primary, #17132B);margin-bottom:14px;">
+                @Model.PlainTextCode
+            </div>
+            <button type="button"
+                    class="btn btn-primary btn-sm"
+                    data-copy-target="issuedResetCode">
+                Copy Code
+            </button>
+        </div>
+
+        <p class="text-muted" style="font-size:13px;line-height:1.6;margin-bottom:22px;">
+            Instruct <strong>@Model.TargetFullName</strong> to open <strong>Forgot Password &rarr; Enter Reset Code</strong> on the login portal, enter their email (@Model.TargetEmail) or Student ID, enter this code, and set a new password.
+        </p>
+
+        <div class="form-actions">
+            <a asp-action="Index" class="btn btn-primary">Return to User Management</a>
+        </div>
+    </div>
+</section>
+

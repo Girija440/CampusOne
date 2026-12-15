@@ -87,6 +87,14 @@ namespace CampusOne.Data
         public DbSet<LeaveRequest> LeaveRequests { get; set; }
         public DbSet<AcademicEvent> AcademicEvents { get; set; }
 
+        // =====================================
+        // ADMIN-ASSISTED PASSWORD RESET
+        // =====================================
+
+        public DbSet<PasswordResetRequest> PasswordResetRequests { get; set; }
+        public DbSet<PasswordResetCode> PasswordResetCodes { get; set; }
+        public DbSet<PasswordResetAuditLog> PasswordResetAuditLogs { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -572,6 +580,79 @@ namespace CampusOne.Data
                 .HasOne(e => e.AcademicClass)
                 .WithMany()
                 .HasForeignKey(e => e.AcademicClassId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // =====================================
+            // ADMIN-ASSISTED PASSWORD RESET
+            // =====================================
+
+            builder.Entity<PasswordResetRequest>()
+                .HasIndex(r => new { r.TargetUserId, r.Status });
+
+            builder.Entity<PasswordResetRequest>()
+                .HasIndex(r => new { r.Status, r.RequestedAtUtc });
+
+            builder.Entity<PasswordResetRequest>()
+                .HasOne(r => r.TargetUser)
+                .WithMany()
+                .HasForeignKey(r => r.TargetUserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetRequest>()
+                .HasOne(r => r.ReviewedByAdmin)
+                .WithMany()
+                .HasForeignKey(r => r.ReviewedByAdminId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetCode>()
+                .HasIndex(c => new { c.TargetUserId, c.IsUsed, c.IsRevoked, c.ExpiresAtUtc });
+
+            builder.Entity<PasswordResetCode>()
+                .HasOne(c => c.TargetUser)
+                .WithMany()
+                .HasForeignKey(c => c.TargetUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetCode>()
+                .HasOne(c => c.IssuedByAdmin)
+                .WithMany()
+                .HasForeignKey(c => c.IssuedByAdminId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetCode>()
+                .HasOne(c => c.Request)
+                .WithMany(r => r.ResetCodes)
+                .HasForeignKey(c => c.RequestId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetAuditLog>()
+                .HasIndex(a => a.OccurredAtUtc);
+
+            builder.Entity<PasswordResetAuditLog>()
+                .HasIndex(a => new { a.TargetUserId, a.OccurredAtUtc });
+
+            builder.Entity<PasswordResetAuditLog>()
+                .HasOne(a => a.TargetUser)
+                .WithMany()
+                .HasForeignKey(a => a.TargetUserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetAuditLog>()
+                .HasOne(a => a.AdminUser)
+                .WithMany()
+                .HasForeignKey(a => a.AdminUserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<PasswordResetAuditLog>()
+                .HasOne(a => a.ResetCode)
+                .WithMany()
+                .HasForeignKey(a => a.ResetCodeId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
 

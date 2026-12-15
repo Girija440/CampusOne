@@ -1,0 +1,210 @@
+@model CampusOne.ViewModels.ReviewResetRequestViewModel
+
+@{
+    ViewData["Title"] = $"Review Password Reset Request #{Model.Request.Id}";
+    var req = Model.Request;
+    var badgeClass = req.Status switch
+    {
+        "Pending" => "badge-warning",
+        "Approved" => "badge-info",
+        "CodeGenerated" => "badge-info",
+        "Completed" => "badge-success",
+        "Rejected" => "badge-danger",
+        _ => "badge-neutral"
+    };
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Password Reset Request #@req.Id</h1>
+            <p>Verify account ownership independently before approving or issuing a one-time reset code.</p>
+        </div>
+        <a asp-action="Index" asp-fragment="resetRequests" class="btn btn-outline">Back to User Management</a>
+    </div>
+
+    <div class="content-card form-container">
+        <div class="section-heading" style="margin-bottom:18px;">
+            <h2 style="margin:0;">Request &amp; Account Overview</h2>
+            <span class="status-badge @badgeClass">@req.Status</span>
+        </div>
+
+        <div class="details-grid" style="margin-bottom:22px;">
+            <div>
+                <span>Submitted Identifier</span>
+                <strong>@req.SubmittedIdentifier</strong>
+            </div>
+            <div>
+                <span>Requested At (UTC)</span>
+                <strong>@req.RequestedAtUtc.ToString("dd MMM yyyy HH:mm:ss")</strong>
+            </div>
+            @if (req.TargetUser != null)
+            {
+                <div>
+                    <span>Full Name</span>
+                    <strong>@req.TargetUser.FullName</strong>
+                </div>
+                <div>
+                    <span>Registered Email</span>
+                    <strong>@req.TargetUser.Email</strong>
+                </div>
+                <div>
+                    <span>Role</span>
+                    <strong><span class="role-pill">@req.TargetUser.Role</span></strong>
+                </div>
+                <div>
+                    <span>Mobile Number</span>
+                    <strong>@(string.IsNullOrWhiteSpace(req.TargetUser.Mobile) ? "-" : req.TargetUser.Mobile)</strong>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(req.TargetUser.StudentId))
+                {
+                    <div>
+                        <span>Student ID</span>
+                        <strong>@req.TargetUser.StudentId</strong>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(req.TargetUser.EmployeeNumber))
+                {
+                    <div>
+                        <span>Employee ID</span>
+                        <strong>@req.TargetUser.EmployeeNumber</strong>
+                    </div>
+                }
+                <div>
+                    <span>Account Status</span>
+                    <strong>@(req.TargetUser.IsActive ? "Active" : "Inactive")</strong>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(req.ReviewedByEmail))
+            {
+                <div>
+                    <span>Reviewed By</span>
+                    <strong>@req.ReviewedByEmail (@req.ReviewedAtUtc?.ToString("dd MMM HH:mm") UTC)</strong>
+                </div>
+            }
+            @if (req.CompletedAtUtc.HasValue)
+            {
+                <div>
+                    <span>Completed At (UTC)</span>
+                    <strong>@req.CompletedAtUtc.Value.ToString("dd MMM yyyy HH:mm:ss")</strong>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(req.ReviewNotes))
+            {
+                <div>
+                    <span>Review Notes</span>
+                    <strong>@req.ReviewNotes</strong>
+                </div>
+            }
+        </div>
+
+        @if (req.LatestCodeIsActive && req.LatestCodeExpiresAtUtc.HasValue)
+        {
+            <div class="alert alert-warning" role="status" style="margin-bottom:20px;">
+                <span>An active reset code is currently valid until <strong>@req.LatestCodeExpiresAtUtc.Value.ToString("dd MMM yyyy HH:mm:ss") UTC</strong> (Failed attempts: @req.LatestCodeFailedAttempts / 5). Generating a replacement code revokes the previous code.</span>
+            </div>
+        }
+
+        @if (req.Status == "Pending")
+        {
+            <div style="border-top:1px solid var(--border);padding-top:20px;margin-top:8px;">
+                <h3 style="margin:0 0 12px;color:var(--primary);">Step 1: Verify Identity &amp; Approve or Reject</h3>
+
+                <form asp-action="ApproveResetRequest" method="post" style="margin-bottom:18px;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestId" value="@req.Id" />
+
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label class="checkbox-label" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                            <input type="checkbox" name="confirmIdentityVerified" value="true" required />
+                            <span>I confirm that I have independently verified <strong>@(req.TargetUser?.FullName ?? "this user")</strong>'s identity and approve this password reset request.</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="approveNotes" class="form-label">Verification Notes (Optional)</label>
+                        <input id="approveNotes" name="reviewNotes" class="form-control" maxlength="300" placeholder="e.g., Verified student ID card in person" />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Approve Request</button>
+                </form>
+
+                <form asp-action="RejectResetRequest" method="post" style="border-top:1px dashed var(--border);padding-top:16px;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestId" value="@req.Id" />
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label for="rejectNotes" class="form-label">Rejection Reason (Optional)</label>
+                        <input id="rejectNotes" name="reviewNotes" class="form-control" maxlength="300" placeholder="Reason for rejecting this request..." />
+                    </div>
+                    <button type="submit" class="btn btn-danger">Reject Request</button>
+                </form>
+            </div>
+        }
+        else if (req.Status == "Approved" || req.Status == "CodeGenerated")
+        {
+            <div style="border-top:1px solid var(--border);padding-top:20px;margin-top:8px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+                <form asp-action="GenerateCodeForRequest" method="post" style="margin:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestId" value="@req.Id" />
+                    <button type="submit" class="btn btn-primary">
+                        @(req.Status == "CodeGenerated" ? "Generate Replacement Reset Code" : "Generate One-Time Reset Code")
+                    </button>
+                </form>
+
+                <form asp-action="RejectResetRequest" method="post" style="margin:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestId" value="@req.Id" />
+                    <input type="hidden" name="reviewNotes" value="Revoked/rejected by administrator before completion" />
+                    <button type="submit" class="btn btn-danger">Reject &amp; Revoke Request</button>
+                </form>
+            </div>
+        }
+        else if (req.Status == "Rejected")
+        {
+            <div class="alert alert-danger" role="status">
+                <span>This request was rejected. Reset codes cannot be generated for rejected requests.</span>
+            </div>
+        }
+        else if (req.Status == "Completed")
+        {
+            <div class="alert alert-success" role="status">
+                <span>This password reset request has been completed and the reset code is permanently invalidated.</span>
+            </div>
+        }
+    </div>
+
+    @if (req.RelatedAuditLogs.Any())
+    {
+        <div class="content-card form-container" style="margin-top:20px;">
+            <div class="section-heading">
+                <h2>Request &amp; Account Security Audit Trail</h2>
+            </div>
+            <div class="table-responsive" style="margin-top:12px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp (UTC)</th>
+                            <th>Admin</th>
+                            <th>Action</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in req.RelatedAuditLogs)
+                        {
+                            <tr>
+                                <td>@log.OccurredAtUtc.ToString("dd MMM yyyy HH:mm:ss")</td>
+                                <td>@(log.AdminEmail ?? "-")</td>
+                                <td><strong>@log.Action</strong></td>
+                                <td><span class="status-badge @(log.Status == "Success" ? "badge-success" : log.Status == "Rejected" ? "badge-danger" : "badge-info")">@log.Status</span></td>
+                                <td class="text-muted" style="font-size:12.5px;">@(log.Notes ?? "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</section>
+

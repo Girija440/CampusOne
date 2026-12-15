@@ -163,7 +163,7 @@
 
                         @if (!string.IsNullOrWhiteSpace(safeLink))
                         {
-                            <a href="@safeLink" class="btn btn-outline btn-sm">Open</a>
+                            <a asp-action="Open" asp-route-id="@notification.Id" class="btn btn-outline btn-sm">Open</a>
                         }
 
                         @if (!notification.IsRead)

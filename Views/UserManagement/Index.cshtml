@@ -8,30 +8,141 @@
     <div class="page-heading">
         <div>
             <h1>User &amp; Role Management</h1>
-            <p>Manage Identity accounts, active access status, role assignments, and password resets.</p>
+            <p>Review password reset requests, search registered accounts by email or Student ID, manage roles, and inspect reset audits.</p>
         </div>
     </div>
 
-    <div class="content-card">
-        @if (Model.Users.Any())
-        {
-            <div class="table-toolbar">
-                <div class="search-input-wrap">
-                    <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
-                    <input type="search" data-table-search="#usersTable" placeholder="Search users by name, email, or role..." autocomplete="off" />
-                </div>
+    <div class="content-card" id="resetRequests">
+        <div class="section-heading" style="margin-bottom:12px;">
+            <div>
+                <h2 style="margin:0;">Password Reset Requests</h2>
+                <p class="text-muted" style="margin:4px 0 0;font-size:13px;">
+                    Requests follow the verified lifecycle: <strong>Pending</strong> &rarr; <strong>Approved</strong> &rarr; <strong>CodeGenerated</strong> &rarr; <strong>Completed</strong> (or <strong>Rejected</strong>).
+                    Pending count: <strong data-live-pending-resets>@Model.PendingResetRequestCount</strong>
+                </p>
             </div>
 
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                @foreach (var statusOpt in new[] { "All", "Pending", "Approved", "CodeGenerated", "Completed", "Rejected" })
+                {
+                    <a asp-action="Index"
+                       asp-route-search="@Model.SearchTerm"
+                       asp-route-requestStatus="@statusOpt"
+                       asp-fragment="resetRequests"
+                       class="btn @(string.Equals(Model.RequestStatusFilter, statusOpt, StringComparison.OrdinalIgnoreCase) ? "btn-primary" : "btn-outline") btn-sm">
+                        @statusOpt
+                    </a>
+                }
+            </div>
+        </div>
+
+        @if (Model.ResetRequests.Any())
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Request</th>
+                            <th>Account</th>
+                            <th>Submitted ID</th>
+                            <th>Status</th>
+                            <th>Requested (UTC)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var req in Model.ResetRequests)
+                        {
+                            var badgeClass = req.Status switch
+                            {
+                                "Pending" => "badge-warning",
+                                "Approved" => "badge-info",
+                                "CodeGenerated" => "badge-info",
+                                "Completed" => "badge-success",
+                                "Rejected" => "badge-danger",
+                                _ => "badge-neutral"
+                            };
+                            <tr>
+                                <td><strong>#@req.Id</strong></td>
+                                <td>
+                                    <strong>@req.FullName</strong>
+                                    <div class="text-muted" style="font-size:12px;">@req.Email &middot; @req.Role</div>
+                                    @if (!string.IsNullOrWhiteSpace(req.StudentId))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Student ID: <strong>@req.StudentId</strong></div>
+                                    }
+                                </td>
+                                <td>@req.SubmittedIdentifier</td>
+                                <td>
+                                    <span class="status-badge @badgeClass">@req.Status</span>
+                                    @if (req.HasActiveCode && req.ActiveCodeExpiresAtUtc.HasValue)
+                                    {
+                                        <div class="text-muted" style="font-size:11.5px;margin-top:4px;">Code expires @req.ActiveCodeExpiresAtUtc.Value.ToString("HH:mm") UTC</div>
+                                    }
+                                </td>
+                                <td>@req.RequestedAtUtc.ToString("dd MMM yyyy HH:mm")</td>
+                                <td>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                        <a asp-action="ReviewResetRequest"
+                                           asp-route-id="@req.Id"
+                                           class="btn btn-primary btn-sm"
+                                           style="text-decoration:none;color:#FFFFFF;">
+                                            Review
+                                        </a>
+                                        @if (req.Status == "Approved" || req.Status == "CodeGenerated")
+                                        {
+                                            <form asp-action="GenerateCodeForRequest" method="post" style="margin:0;">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="requestId" value="@req.Id" />
+                                                <button type="submit" class="btn btn-outline btn-sm">Generate Code</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted" style="margin:12px 0 0;">No password reset requests match the selected filter.</p>
+        }
+    </div>
+
+    <div class="content-card">
+        <form asp-action="Index" method="get" class="table-toolbar">
+            <div class="search-input-wrap" style="max-width:420px;">
+                <span class="co-icon" style="--icon-url: url('/Icons/search.svg');" aria-hidden="true"></span>
+                <input type="search"
+                       name="search"
+                       value="@Model.SearchTerm"
+                       data-table-search="#usersTable"
+                       placeholder="Search by email, Student ID, name, mobile, or role..."
+                       autocomplete="off" />
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+                @if (!string.IsNullOrWhiteSpace(Model.SearchTerm))
+                {
+                    <a asp-action="Index" class="btn btn-outline btn-sm">Clear</a>
+                }
+            </div>
+        </form>
+
+        @if (Model.Users.Any())
+        {
             <div class="table-responsive">
                 <table class="data-table" id="usersTable">
                     <thead>
                         <tr>
-                            <th>Full Name</th>
+                            <th>Account Details</th>
                             <th>Email</th>
                             <th>Role</th>
                             <th>Status</th>
                             <th>Assign Role</th>
-                            <th>Temporary Password Reset</th>
+                            <th>Password Reset</th>
                             <th>Access Control</th>
                         </tr>
                     </thead>
@@ -39,7 +150,21 @@
                         @foreach (var user in Model.Users)
                         {
                             <tr>
-                                <td><strong>@user.FullName</strong></td>
+                                <td>
+                                    <strong>@user.FullName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(user.StudentId))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Student ID: <strong>@user.StudentId</strong></div>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(user.EmployeeNumber))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Emp ID: <strong>@user.EmployeeNumber</strong></div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(user.Mobile))
+                                    {
+                                        <div class="text-muted" style="font-size:12px;">Mobile: @user.Mobile</div>
+                                    }
+                                </td>
                                 <td>@user.Email</td>
                                 <td><span class="role-pill">@user.Role</span></td>
                                 <td>
@@ -49,6 +174,10 @@
                                     @if (user.MustChangePassword)
                                     {
                                         <span class="status-badge badge-warning">Pwd Reset Req</span>
+                                    }
+                                    @if (user.ActiveResetCodeCount > 0)
+                                    {
+                                        <span class="status-badge badge-info">Active Reset Code</span>
                                     }
                                 </td>
                                 <td>
@@ -65,12 +194,28 @@
                                     </form>
                                 </td>
                                 <td>
-                                    <form asp-action="ResetTemporaryPassword" method="post" class="inline-form">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@user.Id" />
-                                        <input type="password" name="temporaryPassword" placeholder="New temp password" minlength="8" required style="max-width: 170px;" />
-                                        <button type="submit" class="btn btn-outline btn-sm">Set Temp Pwd</button>
-                                    </form>
+                                    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
+                                        @if (user.IsActive)
+                                        {
+                                            <a asp-action="IssueResetCode"
+                                               asp-route-id="@user.Id"
+                                               class="btn btn-primary btn-sm"
+                                               style="text-decoration:none;color:#FFFFFF;">
+                                                Generate Reset Code
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted" style="font-size:12px;">Activate account to issue code</span>
+                                        }
+
+                                        <form asp-action="ResetTemporaryPassword" method="post" class="inline-form">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@user.Id" />
+                                            <input type="password" name="temporaryPassword" placeholder="Temp password" minlength="8" required style="max-width: 140px;" />
+                                            <button type="submit" class="btn btn-outline btn-sm">Set Temp</button>
+                                        </form>
+                                    </div>
                                 </td>
                                 <td>
                                     <form asp-action="ToggleActive" method="post">
@@ -91,10 +236,55 @@
         {
             <div class="empty-state-card">
                 <img src="~/Images/empty-students.webp" alt="No users" />
-                <h3>No user accounts found</h3>
-                <p>Registered users will appear here.</p>
+                <h3>No matching user accounts found</h3>
+                <p>Try searching with another email address, Student ID, or name.</p>
             </div>
         }
     </div>
-</section>
 
+    <div class="content-card">
+        <div class="section-heading">
+            <h2>Recent Password Reset Audit Log</h2>
+            <p class="text-muted" style="margin:4px 0 0;font-size:13px;">Tracks code generation, verification, revocations, and completed resets. Plain-text reset codes and passwords are never recorded.</p>
+        </div>
+
+        @if (Model.RecentAuditLogs.Any())
+        {
+            <div class="table-responsive" style="margin-top:14px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp (UTC)</th>
+                            <th>Target Account</th>
+                            <th>Administrator</th>
+                            <th>Action</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model.RecentAuditLogs)
+                        {
+                            <tr>
+                                <td>@log.OccurredAtUtc.ToString("dd MMM yyyy HH:mm:ss")</td>
+                                <td>@(log.TargetEmail ?? "-")</td>
+                                <td>@(log.AdminEmail ?? "-")</td>
+                                <td><strong>@log.Action</strong></td>
+                                <td>
+                                    <span class="status-badge @(log.Status == "Success" ? "badge-success" : log.Status == "Rejected" || log.Status == "RateLimited" ? "badge-danger" : "badge-info")">
+                                        @log.Status
+                                    </span>
+                                </td>
+                                <td class="text-muted" style="font-size:12.5px;">@(log.Notes ?? "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted" style="margin:12px 0 0;">No password reset audit events recorded yet.</p>
+        }
+    </div>
+</section>

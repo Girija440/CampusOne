@@ -195,6 +195,9 @@ builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILeaveService, LeaveService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IAdminPasswordResetService, AdminPasswordResetService>();
 
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<IEmailService>(sp => sp.GetRequiredService<EmailService>());

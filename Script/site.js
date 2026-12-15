@@ -265,4 +265,153 @@
             if (form) form.submit();
         });
     });
+
+    // Copy-to-clipboard buttons (e.g., one-time reset code display)
+    document.querySelectorAll("[data-copy-target]").forEach(btn => {
+        btn.addEventListener("click", async function () {
+            const targetId = btn.getAttribute("data-copy-target");
+            const el = targetId ? document.getElementById(targetId) : null;
+            const text = el ? (el.textContent || "").trim() : "";
+            if (!text || !navigator.clipboard) return;
+
+            try {
+                await navigator.clipboard.writeText(text);
+                const orig = btn.textContent;
+                btn.textContent = "Copied";
+                setTimeout(() => { btn.textContent = orig; }, 2000);
+            } catch { }
+        });
+    });
+
+    // Live database-backed notification polling (bell badge, dropdown, and admin dashboard alerts)
+    const headerNotifBadge = document.getElementById("headerNotifBadge");
+    const headerNotifList = document.getElementById("headerNotifList");
+    const headerNotifMenuCount = document.getElementById("headerNotifMenuCount");
+    const headerNotifMarkAllWrap = document.getElementById("headerNotifMarkAllWrap");
+
+    function renderNotificationDropdown(items) {
+        if (!headerNotifList) return;
+        headerNotifList.textContent = "";
+
+        if (!Array.isArray(items) || items.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "notif-dropdown-empty";
+            empty.textContent = "No notifications waiting for your attention.";
+            headerNotifList.appendChild(empty);
+            return;
+        }
+
+        items.forEach(item => {
+            const anchor = document.createElement("a");
+            anchor.href = item.openUrl || "/Notification";
+            anchor.className = "notif-dropdown-item" + (item.isRead ? "" : " unread");
+
+            const titleEl = document.createElement("div");
+            titleEl.className = "notif-dropdown-title";
+            titleEl.textContent = item.title || "Notification";
+
+            const msgEl = document.createElement("div");
+            msgEl.className = "notif-dropdown-msg";
+            msgEl.textContent = item.message || "";
+
+            const timeEl = document.createElement("div");
+            timeEl.className = "notif-dropdown-time";
+            timeEl.textContent = (item.createdAt || "") + " • " + (item.isRead ? "Read" : "Unread");
+
+            anchor.appendChild(titleEl);
+            anchor.appendChild(msgEl);
+            anchor.appendChild(timeEl);
+            headerNotifList.appendChild(anchor);
+        });
+    }
+
+    function renderDashboardLiveNotifications(items) {
+        const dashFeed = document.querySelector("[data-live-notif-feed]");
+        if (!dashFeed) return;
+        dashFeed.textContent = "";
+
+        if (!Array.isArray(items) || items.length === 0) {
+            const emptyWrap = document.createElement("div");
+            emptyWrap.className = "dashboard-empty";
+            const msg = document.createElement("p");
+            msg.textContent = "No recent notifications or password reset alerts.";
+            emptyWrap.appendChild(msg);
+            dashFeed.appendChild(emptyWrap);
+            return;
+        }
+
+        items.slice(0, 5).forEach(item => {
+            const row = document.createElement("a");
+            row.href = item.openUrl || "/Notification";
+            row.className = "activity-item";
+            row.style.textDecoration = "none";
+
+            const dot = document.createElement("span");
+            dot.className = "activity-dot";
+            if (!item.isRead) {
+                dot.style.background = "var(--royal-purple)";
+            }
+
+            const body = document.createElement("div");
+            const h4 = document.createElement("h4");
+            h4.textContent = (item.title || "Notification") + (item.isRead ? "" : " (Unread)");
+            const p = document.createElement("p");
+            p.textContent = item.message || "";
+            const small = document.createElement("small");
+            small.textContent = item.createdAt || "";
+
+            body.appendChild(h4);
+            body.appendChild(p);
+            body.appendChild(small);
+            row.appendChild(dot);
+            row.appendChild(body);
+            dashFeed.appendChild(row);
+        });
+    }
+
+    async function pollNotifications() {
+        if (!headerNotifBadge && !headerNotifList) return;
+        try {
+            const resp = await fetch("/Notification/UnreadSummary", {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            });
+            if (!resp.ok) return;
+
+            const data = await resp.json();
+            const count = typeof data.unreadCount === "number" ? data.unreadCount : 0;
+
+            if (headerNotifBadge) {
+                headerNotifBadge.textContent = count > 99 ? "99+" : String(count);
+                headerNotifBadge.classList.toggle("is-hidden", count === 0);
+            }
+            if (headerNotifMenuCount) {
+                headerNotifMenuCount.textContent = String(count);
+            }
+            if (headerNotifMarkAllWrap) {
+                headerNotifMarkAllWrap.classList.toggle("is-hidden", count === 0);
+            }
+
+            renderNotificationDropdown(data.items);
+            renderDashboardLiveNotifications(data.items);
+
+            if (typeof data.pendingResetRequestsCount === "number") {
+                document.querySelectorAll("[data-live-pending-resets]").forEach(el => {
+                    el.textContent = String(data.pendingResetRequestsCount);
+                });
+            }
+        } catch {
+            // Silent retry on transient network hiccups; never throw console errors
+        }
+    }
+
+    if (headerNotifBadge || headerNotifList) {
+        setInterval(pollNotifications, 10000);
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden) {
+                pollNotifications();
+            }
+        });
+    }
 });

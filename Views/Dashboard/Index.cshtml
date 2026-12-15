@@ -42,6 +42,10 @@
                         <span class="co-icon" style="--icon-url: url('/Icons/calendar.svg');" aria-hidden="true"></span>
                         <span>Calendar</span>
                     </a>
+                    <a asp-controller="UserManagement" asp-action="Index" asp-fragment="resetRequests" class="btn btn-outline">
+                        <span class="co-icon" style="--icon-url: url('/Icons/lock.svg');" aria-hidden="true"></span>
+                        <span>Password Resets</span>
+                    </a>
                 }
                 else if (isTeacher)
                 {
@@ -195,7 +199,53 @@
                     </div>
                     <div class="stat-value">₹@Model.PendingFees.ToString("N2")</div>
                 </div>
+
+                <a asp-controller="UserManagement" asp-action="Index" asp-fragment="resetRequests" class="stat-card" style="text-decoration:none;">
+                    <div class="stat-top">
+                        <span class="stat-label">Pending Password Resets</span>
+                        <span class="stat-icon">
+                            <span class="co-icon" style="--icon-url: url('/Icons/lock.svg');" aria-hidden="true"></span>
+                        </span>
+                    </div>
+                    <div class="stat-value" data-live-pending-resets>@Model.PendingPasswordResetRequests</div>
+                </a>
             }
+        </div>
+    }
+
+    @if (isAdmin)
+    {
+        <div class="card" style="margin-bottom:20px;">
+            <div class="section-heading">
+                <h2>Notifications &amp; Password Reset Alerts</h2>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a asp-controller="UserManagement" asp-action="Index" asp-fragment="resetRequests" class="btn btn-primary btn-sm">Review Reset Requests</a>
+                    <a asp-controller="Notification" asp-action="Index" class="btn btn-outline btn-sm">All Notifications</a>
+                </div>
+            </div>
+
+            <div data-live-notif-feed>
+                @if (Model.AdminNotifications.Any())
+                {
+                    @foreach (var n in Model.AdminNotifications)
+                    {
+                        <a href="@n.OpenUrl" class="activity-item" style="text-decoration:none;">
+                            <span class="activity-dot" style="@(n.IsRead ? "" : "background:var(--royal-purple);")"></span>
+                            <div>
+                                <h4>@n.Title @(!n.IsRead ? "(Unread)" : "")</h4>
+                                <p>@n.Message</p>
+                                <small>@n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") &middot; @n.NotificationType</small>
+                            </div>
+                        </a>
+                    }
+                }
+                else
+                {
+                    <div class="dashboard-empty">
+                        <p>No recent notifications or password reset alerts.</p>
+                    </div>
+                }
+            </div>
         </div>
     }
 

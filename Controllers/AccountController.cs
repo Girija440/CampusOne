@@ -20,6 +20,7 @@ namespace CampusOne.Controllers
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
+        private readonly IAdminPasswordResetService _adminPasswordResetService;
         private readonly ILogger<AccountController> _logger;
 
         public AccountController(
@@ -28,6 +29,7 @@ namespace CampusOne.Controllers
             RoleManager<IdentityRole> roleManager,
             ApplicationDbContext context,
             IEmailService emailService,
+            IAdminPasswordResetService adminPasswordResetService,
             ILogger<AccountController> logger)
         {
             _signInManager = signInManager;
@@ -35,6 +37,7 @@ namespace CampusOne.Controllers
             _roleManager = roleManager;
             _context = context;
             _emailService = emailService;
+            _adminPasswordResetService = adminPasswordResetService;
             _logger = logger;
         }
 
@@ -947,75 +950,86 @@ namespace CampusOne.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
         {
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
             if (!ModelState.IsValid)
             {
                 return View(model);
             }
 
-            var email = model.Email.Trim();
-            var user = await _userManager.FindByEmailAsync(email);
-
-            if (user != null && user.IsActive)
+            try
             {
-                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-                var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
-
-                var config = HttpContext?.RequestServices.GetService<IConfiguration>();
-                var publicBaseUrl = config?["EmailSettings:PublicBaseUrl"]?.Trim().TrimEnd('/');
-                string? resetUrl;
-
-                if (!string.IsNullOrWhiteSpace(publicBaseUrl) &&
-                    Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var baseUri))
-                {
-                    var relativePath = Url.Action(
-                        nameof(ResetPassword),
-                        "Account",
-                        new { email = user.Email, code = encodedToken });
-                    resetUrl = string.IsNullOrWhiteSpace(relativePath)
-                        ? null
-                        : new Uri(baseUri, relativePath).ToString();
-                }
-                else
-                {
-                    var effectiveScheme = Request.IsHttps ||
-                        Request.Host.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
-                            ? "https"
-                            : Request.Scheme;
-
-                    resetUrl = Url.Action(
-                        nameof(ResetPassword),
-                        "Account",
-                        new { email = user.Email, code = encodedToken },
-                        effectiveScheme,
-                        Request.Host.Value);
-                }
-
-                if (string.IsNullOrWhiteSpace(resetUrl))
-                {
-                    _logger.LogError("Could not generate password reset URL for user {UserId}.", user.Id);
-                    TempData["ErrorMessage"] = "We could not prepare the password reset link right now. Please try again later.";
-                    return RedirectToAction(nameof(ForgotPassword));
-                }
-
-                var emailSent = await _emailService.SendPasswordResetEmailAsync(
-                    user.Email!,
-                    user.FullName,
-                    resetUrl,
+                await _adminPasswordResetService.SubmitResetRequestAsync(
+                    model.Identifier,
+                    HttpContext?.Connection.RemoteIpAddress?.ToString(),
                     HttpContext?.RequestAborted ?? CancellationToken.None);
-                if (!emailSent)
-                {
-                    _logger.LogWarning("Password reset email delivery failed for user {UserId}.", user.Id);
-                    TempData["ErrorMessage"] = "We could not send the password reset email right now due to an email delivery error. Please try again later or contact your administrator.";
-                    return RedirectToAction(nameof(ForgotPassword));
-                }
-
-                _logger.LogInformation("Password reset email dispatched for user {UserId}.", user.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error saving admin-assisted password reset request.");
+                TempData["ErrorMessage"] = "We could not submit your password reset request right now. Please try again shortly.";
+                return View(model);
             }
 
-            // Generic confirmation prevents account enumeration regardless of email existence.
+            // Neutral response prevents account enumeration regardless of account existence.
             TempData["ForgotPasswordSubmitted"] = "true";
-            TempData["SuccessMessage"] = "If an active account is registered with that email address, a password reset link has been sent. Please check your inbox.";
+            TempData["SuccessMessage"] =
+                "If an active account matches your details, please contact your CampusOne administrator to verify your identity and receive a one-time 15-minute password reset code.";
             return RedirectToAction(nameof(ForgotPassword));
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult ResetWithCode(string? identifier = null)
+        {
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
+            return View(new ResetWithCodeViewModel
+            {
+                Identifier = identifier?.Trim() ?? string.Empty
+            });
+        }
+
+        [HttpPost]
+        [AllowAnonymous]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResetWithCode(ResetWithCodeViewModel model)
+        {
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
+            var result = await _adminPasswordResetService.ResetPasswordWithCodeAsync(
+                model.Identifier,
+                model.ResetCode,
+                model.Password,
+                HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                HttpContext?.RequestAborted ?? CancellationToken.None);
+
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Your password has been reset successfully. Please sign in with your new password.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            foreach (var error in result.Errors)
+            {
+                ModelState.AddModelError(string.Empty, error);
+            }
+
+            return View(model);
         }
 
         [HttpGet]

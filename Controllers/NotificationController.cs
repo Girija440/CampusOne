@@ -12,15 +12,18 @@ namespace CampusOne.Controllers
     public class NotificationController : Controller
     {
         private readonly INotificationService _notificationService;
+        private readonly IAdminPasswordResetService _adminPasswordResetService;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public NotificationController(
             INotificationService notificationService,
+            IAdminPasswordResetService adminPasswordResetService,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _notificationService = notificationService;
+            _adminPasswordResetService = adminPasswordResetService;
             _context = context;
             _userManager = userManager;
         }
@@ -89,21 +92,58 @@ namespace CampusOne.Controllers
 
             var count = await _notificationService.GetUnreadCountAsync(userId);
             var recent = await _notificationService.GetRecentUserNotificationsAsync(userId, 6);
+            int? pendingResetRequestsCount = User.IsInRole("Admin")
+                ? await _adminPasswordResetService.GetPendingRequestCountAsync(HttpContext.RequestAborted)
+                : null;
 
             return Json(new
             {
                 unreadCount = count,
+                pendingResetRequestsCount,
                 items = recent.Select(n => new
                 {
                     id = n.Id,
                     title = n.Title,
                     message = n.Message,
                     type = n.NotificationType ?? "General",
+                    openUrl = Url.Action(nameof(Open), "Notification", new { id = n.Id }) ?? $"/Notification/Open/{n.Id}",
                     linkUrl = _notificationService.NormalizeSafeLocalLink(n.LinkUrl),
                     isRead = n.IsRead,
                     createdAt = n.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt")
                 })
             });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Open(int id)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Challenge();
+            }
+
+            var notification = await _context.Notifications
+                .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
+
+            if (notification == null)
+            {
+                TempData["ErrorMessage"] = "Notification could not be found.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (!notification.IsRead)
+            {
+                await _notificationService.MarkAsReadAsync(id, userId);
+            }
+
+            var safeLink = _notificationService.NormalizeSafeLocalLink(notification.LinkUrl);
+            if (!string.IsNullOrWhiteSpace(safeLink))
+            {
+                return LocalRedirect(safeLink);
+            }
+
+            return RedirectToAction(nameof(Index));
         }
 
         [HttpPost]

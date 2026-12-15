@@ -26,6 +26,12 @@
 
         public decimal PendingFees { get; set; }
 
+        public int PendingPasswordResetRequests { get; set; }
+
+        public int UnreadNotificationsCount { get; set; }
+
+        public List<DashboardNotificationItemViewModel> AdminNotifications { get; set; } = new();
+
         public List<DashboardActivityViewModel> RecentActivities
         {
             get;
@@ -37,6 +43,17 @@
             get;
             set;
         } = new();
+    }
+
+    public class DashboardNotificationItemViewModel
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public string NotificationType { get; set; } = "General";
+        public string OpenUrl { get; set; } = "/Notification";
+        public bool IsRead { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     public class DashboardActivityViewModel

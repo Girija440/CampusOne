@@ -205,7 +205,8 @@
     border: 2px solid var(--surface);
 }
 
-.notif-badge.is-hidden {
+.notif-badge.is-hidden,
+.is-hidden {
     display: none;
 }
 

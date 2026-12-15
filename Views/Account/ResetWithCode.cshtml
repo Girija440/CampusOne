@@ -1,0 +1,128 @@
+@model CampusOne.ViewModels.ResetWithCodeViewModel
+
+@{
+    ViewData["Title"] = "Reset Password With Code";
+    Layout = "_LoginLayout";
+}
+
+<div class="auth-card">
+
+    <div class="auth-brand">
+        <img src="~/Images/campusone-logo.svg"
+             alt="CampusOne"
+             class="auth-card-logo" />
+        <h1>Reset your password</h1>
+        <p>Enter the one-time reset code provided by your CampusOne administrator and choose a new password.</p>
+    </div>
+
+    <form asp-controller="Account"
+          asp-action="ResetWithCode"
+          method="post"
+          class="needs-validation auth-loading-form"
+          novalidate>
+
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly"
+             class="validation-summary"></div>
+
+        <div class="form-group">
+            <label asp-for="Identifier" class="form-label">Registered Email Address or Student ID</label>
+            <input asp-for="Identifier"
+                   type="text"
+                   class="form-control"
+                   placeholder="name@school.edu or STU-2026-001"
+                   autocomplete="username"
+                   required />
+            <span asp-validation-for="Identifier"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="ResetCode" class="form-label">One-Time Reset Code</label>
+            <input asp-for="ResetCode"
+                   type="text"
+                   class="form-control"
+                   placeholder="e.g. ABCD-2345"
+                   autocomplete="one-time-code"
+                   style="letter-spacing:0.08em;font-weight:600;text-transform:uppercase;"
+                   required />
+            <span asp-validation-for="ResetCode"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="Password" class="form-label">New Password</label>
+            <div class="password-input-wrap">
+                <input asp-for="Password"
+                       type="password"
+                       class="form-control"
+                       placeholder="At least 8 characters"
+                       autocomplete="new-password"
+                       required />
+                <button type="button"
+                        class="password-toggle"
+                        data-toggle-password="Password"
+                        aria-label="Show new password"
+                        aria-pressed="false">
+                    <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                </button>
+            </div>
+            <span asp-validation-for="Password"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="form-group">
+            <label asp-for="ConfirmPassword" class="form-label">Confirm New Password</label>
+            <div class="password-input-wrap">
+                <input asp-for="ConfirmPassword"
+                       type="password"
+                       class="form-control"
+                       placeholder="Re-enter your new password"
+                       autocomplete="new-password"
+                       required />
+                <button type="button"
+                        class="password-toggle"
+                        data-toggle-password="ConfirmPassword"
+                        aria-label="Show confirm password"
+                        aria-pressed="false">
+                    <span class="co-icon" style="--icon-url: url('/Icons/eye.svg');" aria-hidden="true"></span>
+                </button>
+            </div>
+            <span asp-validation-for="ConfirmPassword"
+                  class="text-danger"></span>
+        </div>
+
+        <p class="text-muted" style="font-size:12px;margin:0 0 16px;line-height:1.4;">
+            Reset codes expire after 15 minutes and allow at most 5 verification attempts. Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.
+        </p>
+
+        <button type="submit"
+                class="btn btn-primary auth-submit-btn"
+                data-submit-loading
+                data-loading-text="Resetting password...">
+            <span class="btn-submit-spinner" aria-hidden="true"></span>
+            <span data-submit-label>Reset Password</span>
+        </button>
+
+    </form>
+
+    <p class="auth-footer">
+        Need a reset code?
+        <a asp-controller="Account"
+           asp-action="ForgotPassword">
+            Request Assistance
+        </a>
+        &middot;
+        <a asp-controller="Account"
+           asp-action="Login">
+            Sign In
+        </a>
+    </p>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

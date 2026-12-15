@@ -1,0 +1,90 @@
+@model CampusOne.ViewModels.ConfirmResetCodeViewModel
+
+@{
+    ViewData["Title"] = "Confirm Password Reset Code";
+}
+
+<section class="page-container">
+    <div class="page-heading">
+        <div>
+            <h1>Issue One-Time Password Reset Code</h1>
+            <p>Verify the user's identity independently before generating a single-use 15-minute reset code.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Back to User Management</a>
+    </div>
+
+    <div class="content-card form-container">
+        @if (Model.TargetUser.ActiveResetCodeCount > 0)
+        {
+            <div class="alert alert-warning" role="status" style="margin-bottom:20px;">
+                <span>This account currently has <strong>@Model.TargetUser.ActiveResetCodeCount</strong> active unused reset code(s). Generating a new code will immediately revoke all previous codes.</span>
+            </div>
+        }
+
+        <div class="details-grid" style="margin-bottom:24px;">
+            <div>
+                <span>Full Name</span>
+                <strong>@Model.TargetUser.FullName</strong>
+            </div>
+            <div>
+                <span>Email Address</span>
+                <strong>@Model.TargetUser.Email</strong>
+            </div>
+            <div>
+                <span>Role</span>
+                <strong><span class="role-pill">@Model.TargetUser.Role</span></strong>
+            </div>
+            <div>
+                <span>Mobile Number</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.TargetUser.Mobile) ? "-" : Model.TargetUser.Mobile)</strong>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.TargetUser.StudentId))
+            {
+                <div>
+                    <span>Student ID</span>
+                    <strong>@Model.TargetUser.StudentId</strong>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.TargetUser.EmployeeNumber))
+            {
+                <div>
+                    <span>Employee ID</span>
+                    <strong>@Model.TargetUser.EmployeeNumber</strong>
+                </div>
+            }
+            <div>
+                <span>Account Status</span>
+                <strong>@(Model.TargetUser.IsActive ? "Active" : "Inactive")</strong>
+            </div>
+            <div>
+                <span>Registered On</span>
+                <strong>@Model.TargetUser.CreatedAt.ToString("dd MMM yyyy")</strong>
+            </div>
+        </div>
+
+        <form asp-action="IssueResetCode" method="post" class="needs-validation" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="UserId" />
+
+            <div asp-validation-summary="ModelOnly" class="validation-summary" style="margin-bottom:14px;"></div>
+
+            <div class="form-group" style="margin-bottom:18px;">
+                <label class="checkbox-label" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                    <input asp-for="ConfirmIdentityVerified" type="checkbox" required />
+                    <span>I confirm that I have verified <strong>@Model.TargetUser.FullName</strong>'s identity independently and authorize generating a single-use 15-minute reset code.</span>
+                </label>
+                <span asp-validation-for="ConfirmIdentityVerified" class="text-danger"></span>
+            </div>
+
+            <div class="form-actions">
+                <a asp-action="Index" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary">Confirm &amp; Generate Reset Code</button>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

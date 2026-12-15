@@ -4,10 +4,9 @@ namespace CampusOne.ViewModels
 {
     public class ForgotPasswordViewModel
     {
-        [Required(ErrorMessage = "Email address is required.")]
-        [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
-        [Display(Name = "Registered Email Address")]
-        public string Email { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Registered email address or Student ID is required.")]
+        [StringLength(150, ErrorMessage = "Input cannot exceed 150 characters.")]
+        [Display(Name = "Registered Email Address or Student ID")]
+        public string Identifier { get; set; } = string.Empty;
     }
 }
-
