@@ -1,30 +1,25 @@
-using System.ComponentModel.DataAnnotations;
+using System.Net;
+using System.Net.Mail;
+using System.Net.Sockets;
 using System.Text.Encodings.Web;
 using CampusOne.Interfaces;
 using CampusOne.Models;
 using Microsoft.AspNetCore.Identity;
-using Resend;
 
 namespace CampusOne.Services
 {
     /// <summary>
-    /// Dispatches Identity and transactional emails over HTTPS via the Resend API.
+    /// Dispatches Identity and transactional emails using SMTP with STARTTLS.
     /// </summary>
     public class EmailService : IEmailService, IEmailSender<ApplicationUser>
     {
-        private const string DefaultFromEmail = "onboarding@resend.dev";
-        private static readonly EmailAddressAttribute EmailValidator = new();
-
-        private readonly IResend _resend;
         private readonly IConfiguration _configuration;
         private readonly ILogger<EmailService> _logger;
 
         public EmailService(
-            IResend resend,
             IConfiguration configuration,
             ILogger<EmailService> logger)
         {
-            _resend = resend;
             _configuration = configuration;
             _logger = logger;
         }
@@ -185,121 +180,119 @@ namespace CampusOne.Services
             string operationName,
             CancellationToken cancellationToken)
         {
-            var trimmedTo = toEmail?.Trim() ?? string.Empty;
-            if (!IsValidEmailAddress(trimmedTo))
+            var smtpHost = _configuration["EmailSettings:SmtpHost"]?.Trim();
+            var smtpPort = _configuration.GetValue<int?>("EmailSettings:SmtpPort") ?? 587;
+            var enableSsl = _configuration.GetValue<bool?>("EmailSettings:EnableSsl") ?? true;
+            var username = _configuration["EmailSettings:Username"]?.Trim();
+            var password = _configuration["EmailSettings:Password"]?.Trim();
+            var configuredSender = _configuration["EmailSettings:SenderEmail"]?.Trim();
+            var senderEmail = string.IsNullOrWhiteSpace(configuredSender) ? username : configuredSender;
+            var senderName = SanitizeDisplayName(_configuration["EmailSettings:SenderName"]);
+            var timeoutSeconds = Math.Clamp(_configuration.GetValue<int?>("EmailSettings:TimeoutSeconds") ?? 15, 3, 60);
+
+            if (string.IsNullOrWhiteSpace(smtpHost) || smtpPort <= 0 || smtpPort > 65535)
             {
-                _logger.LogWarning("Cannot dispatch {OperationName} email because recipient address is missing or invalid.", operationName);
+                _logger.LogWarning("EmailSettings:SmtpHost or SmtpPort is missing or invalid. {OperationName} email was not sent.", operationName);
                 return false;
             }
 
-            var apiKey = _configuration["RESEND_API_KEY"]?.Trim();
-            if (string.IsNullOrWhiteSpace(apiKey))
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             {
-                _logger.LogWarning("RESEND_API_KEY is not configured. {OperationName} email was not sent.", operationName);
+                _logger.LogWarning("EmailSettings:Username or EmailSettings:Password is missing for {SmtpHost}:{SmtpPort}. {OperationName} email was not sent.", smtpHost, smtpPort, operationName);
                 return false;
             }
 
-            var configuredFromEmail = _configuration["EmailSettings:FromEmail"]?.Trim();
-            var fromEmail = string.IsNullOrWhiteSpace(configuredFromEmail) ? DefaultFromEmail : configuredFromEmail;
-            if (!IsValidEmailAddress(fromEmail))
+            if (string.IsNullOrWhiteSpace(senderEmail) ||
+                !MailAddress.TryCreate(senderEmail, out var fromAddress) ||
+                !MailAddress.TryCreate(toEmail?.Trim(), out var toAddress))
             {
-                _logger.LogWarning("EmailSettings:FromEmail is invalid. {OperationName} email was not sent.", operationName);
+                _logger.LogWarning("Invalid sender or recipient email address while preparing {OperationName} email.", operationName);
                 return false;
             }
 
-            var configuredFromName = _configuration["EmailSettings:FromName"]?.Trim();
-            var fromName = (string.IsNullOrWhiteSpace(configuredFromName) ? "CampusOne" : configuredFromName)
-                .Replace("\r", string.Empty)
-                .Replace("\n", string.Empty)
-                .Replace("<", string.Empty)
-                .Replace(">", string.Empty)
-                .Trim();
-
-            var fromHeader = string.IsNullOrWhiteSpace(fromName)
-                ? fromEmail
-                : $"{fromName} <{fromEmail}>";
-
-            var timeoutSeconds = Math.Clamp(_configuration.GetValue<int?>("EmailSettings:TimeoutSeconds") ?? 12, 3, 60);
-
-            var message = new EmailMessage
+            using var message = new MailMessage
             {
-                From = fromHeader,
+                From = new MailAddress(fromAddress.Address, senderName),
                 Subject = subject,
-                HtmlBody = htmlBody,
-                TextBody = string.IsNullOrWhiteSpace(textBody) ? null : textBody
+                IsBodyHtml = true,
+                Body = htmlBody
             };
-            message.To.Add(trimmedTo);
+            message.To.Add(toAddress);
+
+            if (!string.IsNullOrWhiteSpace(textBody))
+            {
+                message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
+            }
+
+            using var client = new SmtpClient(smtpHost, smtpPort)
+            {
+                EnableSsl = enableSsl,
+                DeliveryMethod = SmtpDeliveryMethod.Network,
+                UseDefaultCredentials = false,
+                Credentials = new NetworkCredential(username, password),
+                Timeout = timeoutSeconds * 1000
+            };
 
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             linkedCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
             try
             {
-                var response = await _resend.EmailSendAsync(message, linkedCts.Token);
-                if (response.Success)
-                {
-                    _logger.LogInformation("Dispatched {OperationName} email via Resend API (EmailId={EmailId}).", operationName, response.Content);
-                    return true;
-                }
-
-                var apiError = response.Exception;
-                _logger.LogError(
-                    "Resend API rejected {OperationName} email (HttpStatus={HttpStatusCode}, Status={StatusCode}, ErrorType={ErrorType}, Detail={ErrorDetail}).",
-                    operationName,
-                    apiError?.StatusCode is { } sc ? (int)sc : null,
-                    apiError?.StatusCode,
-                    apiError?.ErrorType,
-                    apiError?.Message);
-                return false;
-            }
-            catch (ResendException ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "Resend API exception dispatching {OperationName} email (HttpStatus={HttpStatusCode}, Status={StatusCode}, ErrorType={ErrorType}).",
-                    operationName,
-                    ex.StatusCode is { } sc ? (int)sc : null,
-                    ex.StatusCode,
-                    ex.ErrorType);
-                return false;
+                await client.SendMailAsync(message, linkedCts.Token).WaitAsync(linkedCts.Token);
+                _logger.LogInformation("Dispatched {OperationName} email via SMTP {SmtpHost}:{SmtpPort}.", operationName, smtpHost, smtpPort);
+                return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning("Dispatch of {OperationName} email via Resend was cancelled by the caller.", operationName);
+                try { client.SendAsyncCancel(); } catch { }
+                _logger.LogWarning("SMTP dispatch of {OperationName} email was cancelled by the caller.", operationName);
                 return false;
             }
             catch (OperationCanceledException)
             {
-                _logger.LogError("Resend API request timed out after {TimeoutSeconds}s while dispatching {OperationName} email.", timeoutSeconds, operationName);
+                try { client.SendAsyncCancel(); } catch { }
+                _logger.LogError("SMTP delivery timed out after {TimeoutSeconds}s connecting to {SmtpHost}:{SmtpPort}.", timeoutSeconds, smtpHost, smtpPort);
                 return false;
             }
-            catch (HttpRequestException ex)
+            catch (SmtpException ex)
             {
                 _logger.LogError(
                     ex,
-                    "HTTP communication error sending {OperationName} email via Resend API (HttpStatus={HttpStatusCode}).",
+                    "SMTP error dispatching {OperationName} email via {SmtpHost}:{SmtpPort} (StatusCode={StatusCode}).",
                     operationName,
-                    ex.StatusCode is { } sc ? (int)sc : null);
+                    smtpHost,
+                    smtpPort,
+                    ex.StatusCode);
+                return false;
+            }
+            catch (SocketException ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "SMTP network socket error dispatching {OperationName} email via {SmtpHost}:{SmtpPort} (SocketError={SocketErrorCode}).",
+                    operationName,
+                    smtpHost,
+                    smtpPort,
+                    ex.SocketErrorCode);
                 return false;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected failure dispatching {OperationName} email via Resend API.", operationName);
+                _logger.LogError(ex, "Unexpected failure dispatching {OperationName} email via {SmtpHost}:{SmtpPort}.", operationName, smtpHost, smtpPort);
                 return false;
             }
         }
 
-        private static bool IsValidEmailAddress(string email)
+        private static string SanitizeDisplayName(string? name)
         {
-            if (string.IsNullOrWhiteSpace(email) ||
-                email.Contains('\r') ||
-                email.Contains('\n') ||
-                email.IndexOfAny(['<', '>', ';', ',']) >= 0)
-            {
-                return false;
-            }
+            var cleaned = (string.IsNullOrWhiteSpace(name) ? "CampusOne" : name)
+                .Replace("\r", string.Empty)
+                .Replace("\n", string.Empty)
+                .Replace("<", string.Empty)
+                .Replace(">", string.Empty)
+                .Trim();
 
-            return EmailValidator.IsValid(email);
+            return string.IsNullOrWhiteSpace(cleaned) ? "CampusOne" : cleaned;
         }
 
         private static string FormatRecipientName(string? recipientName)
