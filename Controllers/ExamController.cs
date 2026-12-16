@@ -14,60 +14,61 @@ namespace CampusOne.Controllers
     {
         private readonly IExamService _examService;
         private readonly IAcademicService _academicService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public ExamController(
             IExamService examService,
             IAcademicService academicService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _examService = examService;
             _academicService = academicService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             var exams = (await _examService.GetAllExamsAsync()).AsEnumerable();
 
-            if (!User.IsInRole("Admin") && !User.IsInRole("Teacher"))
+            if (User.IsInRole("Admin"))
             {
-                if (User.IsInRole("Student"))
-                {
-                    var userId = _userManager.GetUserId(User);
-                    var email = User.Identity?.Name;
-                    var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
-                    exams = student == null
-                        ? Array.Empty<Exam>()
-                        : exams.Where(e =>
-                            e.IsPublished &&
-                            e.AcademicClassId == student.AcademicClassId &&
-                            (!e.AcademicGroupId.HasValue || e.AcademicGroupId == student.AcademicGroupId) &&
-                            (!e.SectionId.HasValue || e.SectionId == student.SectionId));
-                }
-                else
-                {
-                    var userId = _userManager.GetUserId(User);
-                    var email = User.Identity?.Name;
-                    var parent = await _context.Parents
-                        .Include(p => p.StudentParents)
-                            .ThenInclude(sp => sp.Student)
-                        .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-                    var children = parent?.StudentParents
-                        .Where(sp => sp.Student != null)
-                        .Select(sp => sp.Student!)
-                        .ToList() ?? new List<Student>();
-
-                    exams = exams.Where(e =>
+                // Full access
+            }
+            else if (User.IsInRole("Teacher"))
+            {
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                exams = scope == null
+                    ? Array.Empty<Exam>()
+                    : exams.Where(e => scope.CoversSection(e.AcademicClassId, e.SectionId)
+                                       || e.ExamSubjects.Any(es => scope.CoversExamSubject(e.AcademicClassId, e.SectionId, es.SubjectId)));
+            }
+            else if (User.IsInRole("Student"))
+            {
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
+                exams = student == null
+                    ? Array.Empty<Exam>()
+                    : exams.Where(e =>
                         e.IsPublished &&
-                        children.Any(c =>
-                            e.AcademicClassId == c.AcademicClassId &&
-                            (!e.AcademicGroupId.HasValue || e.AcademicGroupId == c.AcademicGroupId) &&
-                            (!e.SectionId.HasValue || e.SectionId == c.SectionId)));
-                }
+                        e.AcademicClassId == student.AcademicClassId &&
+                        (!e.AcademicGroupId.HasValue || e.AcademicGroupId == student.AcademicGroupId) &&
+                        (!e.SectionId.HasValue || e.SectionId == student.SectionId));
+            }
+            else
+            {
+                var children = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
+                exams = exams.Where(e =>
+                    e.IsPublished &&
+                    children.Any(c =>
+                        e.AcademicClassId == c.AcademicClassId &&
+                        (!e.AcademicGroupId.HasValue || e.AcademicGroupId == c.AcademicGroupId) &&
+                        (!e.SectionId.HasValue || e.SectionId == c.SectionId)));
             }
 
             return View(exams.OrderByDescending(e => e.StartDate).ToList());
@@ -87,15 +88,25 @@ namespace CampusOne.Controllers
 
             if (exam == null) return NotFound();
 
-            if (!User.IsInRole("Admin") && !User.IsInRole("Teacher"))
+            if (User.IsInRole("Admin"))
+            {
+                // Full access
+            }
+            else if (User.IsInRole("Teacher"))
+            {
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                var allowed = scope != null && (
+                    scope.CoversSection(exam.AcademicClassId, exam.SectionId) ||
+                    exam.ExamSubjects.Any(es => scope.CoversExamSubject(exam.AcademicClassId, exam.SectionId, es.SubjectId)));
+                if (!allowed) return Forbid();
+            }
+            else
             {
                 if (!exam.IsPublished) return Forbid();
 
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
                 if (User.IsInRole("Student"))
                 {
-                    var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
+                    var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
                     if (student == null ||
                         exam.AcademicClassId != student.AcademicClassId ||
                         (exam.AcademicGroupId.HasValue && exam.AcademicGroupId != student.AcademicGroupId) ||
@@ -106,15 +117,11 @@ namespace CampusOne.Controllers
                 }
                 else
                 {
-                    var parent = await _context.Parents
-                        .Include(p => p.StudentParents)
-                            .ThenInclude(sp => sp.Student)
-                        .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-                    var allowed = parent?.StudentParents.Any(sp =>
-                        sp.Student != null &&
-                        exam.AcademicClassId == sp.Student.AcademicClassId &&
-                        (!exam.AcademicGroupId.HasValue || exam.AcademicGroupId == sp.Student.AcademicGroupId) &&
-                        (!exam.SectionId.HasValue || exam.SectionId == sp.Student.SectionId)) ?? false;
+                    var children = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
+                    var allowed = children.Any(c =>
+                        exam.AcademicClassId == c.AcademicClassId &&
+                        (!exam.AcademicGroupId.HasValue || exam.AcademicGroupId == c.AcademicGroupId) &&
+                        (!exam.SectionId.HasValue || exam.SectionId == c.SectionId));
                     if (!allowed) return Forbid();
                 }
             }
@@ -129,34 +136,41 @@ namespace CampusOne.Controllers
         public async Task<IActionResult> Create()
         {
             await PopulateLookupsAsync();
-            return View(new Exam
+            return View(new ExamFormViewModel
             {
                 StartDate = DateTime.Today.AddDays(7),
                 EndDate = DateTime.Today.AddDays(14),
-                ExamType = "Mid-Term",
-                Status = "Scheduled"
+                ExamType = "Mid-Term"
             });
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(Exam exam)
+        public async Task<IActionResult> Create(ExamFormViewModel model)
         {
-            if (exam.EndDate < exam.StartDate)
-            {
-                ModelState.AddModelError(nameof(exam.EndDate), "End date must be on or after start date.");
-            }
-
+            await ValidateExamFormAsync(model);
             if (!ModelState.IsValid)
             {
                 await PopulateLookupsAsync();
-                return View(exam);
+                return View(model);
             }
 
-            exam.ExamName = exam.ExamName.Trim();
-            exam.ExamType = string.IsNullOrWhiteSpace(exam.ExamType) ? "Regular" : exam.ExamType.Trim();
-            exam.Status = exam.IsPublished ? "Published" : "Scheduled";
+            var exam = new Exam
+            {
+                ExamName = model.ExamName.Trim(),
+                ExamType = string.IsNullOrWhiteSpace(model.ExamType) ? "Regular" : model.ExamType.Trim(),
+                AcademicYearId = model.AcademicYearId,
+                AcademicClassId = model.AcademicClassId,
+                AcademicGroupId = model.AcademicGroupId > 0 ? model.AcademicGroupId : null,
+                SectionId = model.SectionId > 0 ? model.SectionId : null,
+                StartDate = model.StartDate.Date,
+                EndDate = model.EndDate.Date,
+                IsPublished = model.IsPublished,
+                AreResultsPublished = false,
+                Status = model.IsPublished ? "Published" : "Scheduled"
+            };
+
             await _examService.CreateExamAsync(exam);
 
             TempData["SuccessMessage"] = $"Examination '{exam.ExamName}' created. Configure subjects below.";
@@ -170,42 +184,84 @@ namespace CampusOne.Controllers
             var exam = await _context.Exams.FindAsync(id);
             if (exam == null) return NotFound();
             await PopulateLookupsAsync();
-            return View(exam);
+            return View(new ExamFormViewModel
+            {
+                Id = exam.Id,
+                ExamName = exam.ExamName,
+                ExamType = exam.ExamType,
+                AcademicYearId = exam.AcademicYearId,
+                AcademicClassId = exam.AcademicClassId,
+                AcademicGroupId = exam.AcademicGroupId,
+                SectionId = exam.SectionId,
+                StartDate = exam.StartDate,
+                EndDate = exam.EndDate,
+                IsPublished = exam.IsPublished
+            });
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Exam exam)
+        public async Task<IActionResult> Edit(ExamFormViewModel model)
         {
-            if (exam.EndDate < exam.StartDate)
-            {
-                ModelState.AddModelError(nameof(exam.EndDate), "End date must be on or after start date.");
-            }
-
+            await ValidateExamFormAsync(model);
             if (!ModelState.IsValid)
             {
                 await PopulateLookupsAsync();
-                return View(exam);
+                return View(model);
             }
 
-            var existing = await _context.Exams.FindAsync(exam.Id);
+            var existing = await _context.Exams.FindAsync(model.Id);
             if (existing == null) return NotFound();
 
-            existing.ExamName = exam.ExamName.Trim();
-            existing.ExamType = string.IsNullOrWhiteSpace(exam.ExamType) ? "Regular" : exam.ExamType.Trim();
-            existing.AcademicYearId = exam.AcademicYearId;
-            existing.AcademicClassId = exam.AcademicClassId;
-            existing.AcademicGroupId = exam.AcademicGroupId > 0 ? exam.AcademicGroupId : null;
-            existing.SectionId = exam.SectionId > 0 ? exam.SectionId : null;
-            existing.StartDate = exam.StartDate;
-            existing.EndDate = exam.EndDate;
-            existing.IsPublished = exam.IsPublished;
-            existing.Status = exam.IsPublished ? "Published" : "Scheduled";
+            existing.ExamName = model.ExamName.Trim();
+            existing.ExamType = string.IsNullOrWhiteSpace(model.ExamType) ? "Regular" : model.ExamType.Trim();
+            existing.AcademicYearId = model.AcademicYearId;
+            existing.AcademicClassId = model.AcademicClassId;
+            existing.AcademicGroupId = model.AcademicGroupId > 0 ? model.AcademicGroupId : null;
+            existing.SectionId = model.SectionId > 0 ? model.SectionId : null;
+            existing.StartDate = model.StartDate.Date;
+            existing.EndDate = model.EndDate.Date;
+            existing.IsPublished = model.IsPublished;
+            if (!existing.AreResultsPublished)
+            {
+                existing.Status = model.IsPublished ? "Published" : "Scheduled";
+            }
+
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = $"Examination '{existing.ExamName}' updated.";
             return RedirectToAction(nameof(Details), new { id = existing.Id });
+        }
+
+        private async Task ValidateExamFormAsync(ExamFormViewModel model)
+        {
+            if (model.EndDate < model.StartDate)
+            {
+                ModelState.AddModelError(nameof(model.EndDate), "End date must be on or after start date.");
+            }
+
+            if (!await _context.AcademicYears.AnyAsync(y => y.Id == model.AcademicYearId))
+            {
+                ModelState.AddModelError(nameof(model.AcademicYearId), "Selected academic year does not exist.");
+            }
+
+            if (!await _context.AcademicClasses.AnyAsync(c => c.Id == model.AcademicClassId))
+            {
+                ModelState.AddModelError(nameof(model.AcademicClassId), "Selected standard does not exist.");
+            }
+
+            if (model.AcademicGroupId is > 0 &&
+                !await _context.AcademicGroups.AnyAsync(g => g.Id == model.AcademicGroupId.Value && g.AcademicClassId == model.AcademicClassId))
+            {
+                ModelState.AddModelError(nameof(model.AcademicGroupId), "Selected stream does not belong to the chosen standard.");
+            }
+
+            if (model.SectionId is > 0 &&
+                !await _context.Sections.AnyAsync(s => s.Id == model.SectionId.Value && s.AcademicClassId == model.AcademicClassId))
+            {
+                ModelState.AddModelError(nameof(model.SectionId), "Selected section does not belong to the chosen standard.");
+            }
         }
 
         [Authorize(Roles = "Admin")]

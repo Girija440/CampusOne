@@ -80,14 +80,20 @@
                     {
                         @foreach (var n in recentNotifications)
                         {
-                            <a asp-controller="Notification"
-                               asp-action="Open"
-                               asp-route-id="@n.Id"
-                               class="notif-dropdown-item @(n.IsRead ? "" : "unread")">
-                                <div class="notif-dropdown-title">@n.Title</div>
-                                <div class="notif-dropdown-msg">@n.Message</div>
-                                <div class="notif-dropdown-time">@n.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt") • @(n.IsRead ? "Read" : "Unread")</div>
-                            </a>
+                            <form asp-controller="Notification"
+                                  asp-action="Open"
+                                  asp-route-id="@n.Id"
+                                  method="post"
+                                  style="margin:0;">
+                                @Html.AntiForgeryToken()
+                                <button type="submit"
+                                        class="notif-dropdown-item @(n.IsRead ? "" : "unread")"
+                                        style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+                                    <div class="notif-dropdown-title">@n.Title</div>
+                                    <div class="notif-dropdown-msg">@n.Message</div>
+                                    <div class="notif-dropdown-time">@n.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt") • @(n.IsRead ? "Read" : "Unread")</div>
+                                </button>
+                            </form>
                         }
                     }
                     else

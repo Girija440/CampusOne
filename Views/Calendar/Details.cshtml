@@ -63,7 +63,7 @@
                     <input type="hidden" name="id" value="@Model.Id" />
                     <button type="submit" class="btn btn-secondary">@(Model.IsActive ? "Deactivate Event" : "Activate Event")</button>
                 </form>
-                <form asp-action="Delete" method="post" onsubmit="return confirm('Permanently delete this calendar event?');">
+                <form asp-action="Delete" method="post" data-confirm="Permanently delete this calendar event?">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.Id" />
                     <button type="submit" class="btn btn-danger">Delete Event</button>

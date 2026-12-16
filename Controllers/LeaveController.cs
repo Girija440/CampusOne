@@ -13,15 +13,18 @@ namespace CampusOne.Controllers
     public class LeaveController : Controller
     {
         private readonly ILeaveService _leaveService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public LeaveController(
             ILeaveService leaveService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _leaveService = leaveService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
@@ -38,9 +41,15 @@ namespace CampusOne.Controllers
             }
             else if (User.IsInRole("Teacher"))
             {
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
                 var all = await _leaveService.GetAllLeaveRequestsAsync();
-                // Teachers see their own leave requests + student/parent requests to review
-                items = all.Where(l => l.UserId == userId || l.ApplicantRole == "Student" || l.ApplicantRole == "Parent");
+                var allowedApplicantUserIds = scope == null
+                    ? new HashSet<string>()
+                    : await GetScopedApplicantUserIdsAsync(scope);
+
+                items = all.Where(l =>
+                    l.UserId == userId ||
+                    ((l.ApplicantRole == "Student" || l.ApplicantRole == "Parent") && allowedApplicantUserIds.Contains(l.UserId)));
             }
             else
             {
@@ -130,9 +139,24 @@ namespace CampusOne.Controllers
             var leave = await _context.LeaveRequests.FindAsync(id);
             if (leave == null) return NotFound();
 
-            if (!User.IsInRole("Admin") && (leave.ApplicantRole == "Teacher" || leave.ApplicantRole == "Admin"))
+            if (!User.IsInRole("Admin"))
             {
-                return Forbid();
+                if (leave.ApplicantRole != "Student" && leave.ApplicantRole != "Parent")
+                {
+                    return Forbid();
+                }
+
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null)
+                {
+                    return Forbid();
+                }
+
+                var allowedApplicantUserIds = await GetScopedApplicantUserIdsAsync(scope);
+                if (!allowedApplicantUserIds.Contains(leave.UserId))
+                {
+                    return Forbid();
+                }
             }
 
             if (leave.Status != "Pending")
@@ -160,6 +184,34 @@ namespace CampusOne.Controllers
             await _context.SaveChangesAsync();
             TempData["SuccessMessage"] = $"Leave request marked as {status}.";
             return RedirectToAction(nameof(Index));
+        }
+
+        private async Task<HashSet<string>> GetScopedApplicantUserIdsAsync(TeacherScope scope)
+        {
+            var classStudents = await _context.Students
+                .Include(s => s.StudentParents)
+                    .ThenInclude(sp => sp.Parent)
+                .Where(s => s.IsActive && scope.ClassIds.Contains(s.AcademicClassId))
+                .ToListAsync();
+
+            var allowedUserIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var st in classStudents.Where(scope.CoversStudent))
+            {
+                if (!string.IsNullOrWhiteSpace(st.UserId))
+                {
+                    allowedUserIds.Add(st.UserId);
+                }
+
+                foreach (var sp in st.StudentParents)
+                {
+                    if (!string.IsNullOrWhiteSpace(sp.Parent?.UserId))
+                    {
+                        allowedUserIds.Add(sp.Parent.UserId);
+                    }
+                }
+            }
+
+            return allowedUserIds;
         }
     }
 }

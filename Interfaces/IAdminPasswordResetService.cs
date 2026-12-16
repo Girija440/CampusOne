@@ -69,6 +69,22 @@ namespace CampusOne.Interfaces
             string newPassword,
             string? ipAddress,
             CancellationToken cancellationToken = default);
+
+        Task<AdminResetActionResult> SetTemporaryPasswordAsync(
+            string targetUserId,
+            string adminUserId,
+            string temporaryPassword,
+            string? ipAddress,
+            CancellationToken cancellationToken = default);
+
+        Task RecordAdminSecurityEventAsync(
+            string targetUserId,
+            string adminUserId,
+            string action,
+            string status,
+            string notes,
+            string? ipAddress,
+            CancellationToken cancellationToken = default);
     }
 
     public sealed class AdminResetUserSummary

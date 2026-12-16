@@ -54,7 +54,7 @@
         <div class="timetable-header-actions no-print">
             @if (entries.Any())
             {
-                <button type="button" class="btn btn-outline" onclick="window.print();">
+                <button type="button" class="btn btn-outline" data-print>
                     <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
                     <span>Print Timetable</span>
                 </button>
@@ -336,7 +336,7 @@
                                     {
                                         <td class="table-actions">
                                             <a asp-action="Edit" asp-route-id="@schedule.Id" class="btn btn-outline btn-sm">Edit</a>
-                                            <form asp-action="Delete" method="post" onsubmit="return confirm('Delete this timetable entry?');">
+                                            <form asp-action="Delete" method="post" data-confirm="Delete this timetable entry?">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@schedule.Id" />
                                                 <button type="submit" class="btn btn-danger btn-sm">Delete</button>

@@ -1,4 +1,4 @@
-@model CampusOne.Models.Exam
+@model CampusOne.ViewModels.ExamFormViewModel
 
 @{
     ViewData["Title"] = "Create Examination";
@@ -73,8 +73,8 @@
                         @foreach (var s in sections)
                         {
                             var secLabel = s.AcademicGroup != null
-                                ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) – {s.Name}"
-                                : $"{s.AcademicClass?.Name} – {s.Name}";
+                                ? $"{s.AcademicClass?.Name} ({s.AcademicGroup.Name}) ï¿½ {s.Name}"
+                                : $"{s.AcademicClass?.Name} ï¿½ {s.Name}";
                             <option value="@s.Id" data-class-id="@s.AcademicClassId" data-group-id="@s.AcademicGroupId">@secLabel</option>
                         }
                     </select>

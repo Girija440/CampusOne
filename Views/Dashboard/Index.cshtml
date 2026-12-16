@@ -229,14 +229,23 @@
                 {
                     @foreach (var n in Model.AdminNotifications)
                     {
-                        <a href="@n.OpenUrl" class="activity-item" style="text-decoration:none;">
-                            <span class="activity-dot" style="@(n.IsRead ? "" : "background:var(--royal-purple);")"></span>
-                            <div>
-                                <h4>@n.Title @(!n.IsRead ? "(Unread)" : "")</h4>
-                                <p>@n.Message</p>
-                                <small>@n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") &middot; @n.NotificationType</small>
-                            </div>
-                        </a>
+                        <form asp-controller="Notification"
+                              asp-action="Open"
+                              asp-route-id="@n.Id"
+                              method="post"
+                              style="margin:0;">
+                            @Html.AntiForgeryToken()
+                            <button type="submit"
+                                    class="activity-item"
+                                    style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;">
+                                <span class="activity-dot" style="@(n.IsRead ? "" : "background:var(--royal-purple);")"></span>
+                                <div>
+                                    <h4>@n.Title @(!n.IsRead ? "(Unread)" : "")</h4>
+                                    <p>@n.Message</p>
+                                    <small>@n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") &middot; @n.NotificationType</small>
+                                </div>
+                            </button>
+                        </form>
                     }
                 }
                 else

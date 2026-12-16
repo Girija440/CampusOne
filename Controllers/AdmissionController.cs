@@ -2,6 +2,7 @@
 using CampusOne.Data;
 using CampusOne.Interfaces;
 using CampusOne.Models;
+using CampusOne.Services;
 using CampusOne.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +14,7 @@ namespace CampusOne.Controllers
     public class AdmissionController : Controller
     {
         private readonly IAdmissionService _admissionService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
@@ -30,12 +32,14 @@ namespace CampusOne.Controllers
 
         public AdmissionController(
             IAdmissionService admissionService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             IWebHostEnvironment environment,
             IConfiguration configuration)
         {
             _admissionService = admissionService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
             _environment = environment;
@@ -53,6 +57,7 @@ namespace CampusOne.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(20 * 1024 * 1024)]
         public async Task<IActionResult> Apply(AdmissionViewModel model)
         {
             var maxPhotoBytes = _configuration.GetValue<long?>("FileStorage:MaxPhotoSizeBytes") ?? 2 * 1024 * 1024;
@@ -170,13 +175,12 @@ namespace CampusOne.Controllers
         {
             var isAdmin = User.IsInRole("Admin");
             var currentUserId = User.Identity?.IsAuthenticated == true ? _userManager.GetUserId(User) : null;
-            var currentEmail = User.Identity?.Name;
 
             if (!string.IsNullOrEmpty(currentUserId))
             {
                 ViewBag.MyApplications = await _context.Admissions
                     .Include(a => a.AcademicClass)
-                    .Where(a => a.SubmittedByUserId == currentUserId || (currentEmail != null && a.GuardianEmail == currentEmail))
+                    .Where(a => a.SubmittedByUserId == currentUserId)
                     .OrderByDescending(a => a.SubmittedAt)
                     .ToListAsync();
             }
@@ -189,30 +193,25 @@ namespace CampusOne.Controllers
                     .Include(a => a.AcademicYear)
                     .FirstOrDefaultAsync(a => a.ApplicationNumber == appNo);
 
-                if (admission == null)
+                var isOwner = admission != null
+                    && !string.IsNullOrEmpty(currentUserId)
+                    && admission.SubmittedByUserId == currentUserId;
+
+                var tokenMatches = admission != null
+                    && !string.IsNullOrWhiteSpace(trackingToken)
+                    && !string.IsNullOrWhiteSpace(admission.TrackingToken)
+                    && string.Equals(trackingToken.Trim(), admission.TrackingToken, StringComparison.OrdinalIgnoreCase);
+
+                if (admission != null && (isAdmin || isOwner || tokenMatches))
                 {
-                    ViewBag.ErrorMessage = "No application found with that application number.";
+                    ViewBag.TrackedAdmission = admission;
+                    ViewBag.ApplicationNumber = admission.ApplicationNumber;
+                    ViewBag.ApplicationStatus = admission.Status;
                 }
                 else
                 {
-                    var isOwner = !string.IsNullOrEmpty(currentUserId) &&
-                        (admission.SubmittedByUserId == currentUserId ||
-                         (!string.IsNullOrEmpty(currentEmail) && string.Equals(admission.GuardianEmail, currentEmail, StringComparison.OrdinalIgnoreCase)));
-
-                    var tokenMatches = !string.IsNullOrWhiteSpace(trackingToken) &&
-                        !string.IsNullOrWhiteSpace(admission.TrackingToken) &&
-                        string.Equals(trackingToken.Trim(), admission.TrackingToken, StringComparison.OrdinalIgnoreCase);
-
-                    if (isAdmin || isOwner || tokenMatches)
-                    {
-                        ViewBag.TrackedAdmission = admission;
-                        ViewBag.ApplicationNumber = admission.ApplicationNumber;
-                        ViewBag.ApplicationStatus = admission.Status;
-                    }
-                    else
-                    {
-                        ViewBag.ErrorMessage = "Please sign in with the submitting parent account or provide the valid tracking token issued upon submission.";
-                    }
+                    // Identical generic message prevents application number enumeration.
+                    ViewBag.ErrorMessage = "Unable to find an admission matching those details, or you are not authorized to view it.";
                 }
             }
 
@@ -222,6 +221,7 @@ namespace CampusOne.Controllers
         }
 
         [Authorize(Roles = "Admin")]
+        [HttpGet]
         public async Task<IActionResult> Manage(string? status)
         {
             var admissions = await _admissionService.GetAllAdmissionsAsync();
@@ -246,6 +246,7 @@ namespace CampusOne.Controllers
         }
 
         [Authorize(Roles = "Admin")]
+        [HttpGet]
         public async Task<IActionResult> Details(int id)
         {
             var admission = await _context.Admissions
@@ -332,10 +333,35 @@ namespace CampusOne.Controllers
                 }
 
                 var guardianEmail = string.IsNullOrWhiteSpace(admission.GuardianEmail) ? null : admission.GuardianEmail.Trim();
-                var parent = await _context.Parents.FirstOrDefaultAsync(p =>
-                    (!string.IsNullOrEmpty(admission.SubmittedByUserId) && p.UserId == admission.SubmittedByUserId) ||
-                    (guardianEmail != null && p.Email == guardianEmail) ||
-                    p.Mobile == admission.GuardianMobile);
+                Parent? parent = null;
+
+                if (!string.IsNullOrEmpty(admission.SubmittedByUserId))
+                {
+                    parent = await _context.Parents.FirstOrDefaultAsync(p => p.UserId == admission.SubmittedByUserId);
+                }
+                else
+                {
+                    // Only reuse an existing Parent if unlinked (UserId == null) or linked to an email-confirmed user
+                    var candidateParents = await _context.Parents
+                        .Where(p => (guardianEmail != null && p.Email == guardianEmail) || p.Mobile == admission.GuardianMobile)
+                        .ToListAsync();
+
+                    foreach (var cand in candidateParents)
+                    {
+                        if (string.IsNullOrEmpty(cand.UserId))
+                        {
+                            parent = cand;
+                            break;
+                        }
+
+                        var linkedUser = await _userManager.FindByIdAsync(cand.UserId);
+                        if (linkedUser != null && linkedUser.EmailConfirmed)
+                        {
+                            parent = cand;
+                            break;
+                        }
+                    }
+                }
 
                 if (parent == null)
                 {
@@ -343,7 +369,10 @@ namespace CampusOne.Controllers
                     if (string.IsNullOrEmpty(parentUserId) && guardianEmail != null)
                     {
                         var matchedUser = await _userManager.FindByEmailAsync(guardianEmail);
-                        parentUserId = matchedUser?.Id;
+                        if (matchedUser != null && matchedUser.EmailConfirmed)
+                        {
+                            parentUserId = matchedUser.Id;
+                        }
                     }
 
                     parent = new Parent
@@ -475,24 +504,34 @@ namespace CampusOne.Controllers
 
             if (!User.IsInRole("Admin"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var isOwner = doc.Admission.SubmittedByUserId == userId ||
-                    (!string.IsNullOrEmpty(email) && string.Equals(doc.Admission.GuardianEmail, email, StringComparison.OrdinalIgnoreCase));
-                if (!isOwner) return Forbid();
+                var userId = _portalResolver.GetUserId(User);
+                var isSubmitter = !string.IsNullOrEmpty(userId) && doc.Admission.SubmittedByUserId == userId;
+                var isLinkedParent = false;
+
+                if (!isSubmitter && !string.IsNullOrEmpty(userId))
+                {
+                    var linkedChildren = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: false);
+                    isLinkedParent = linkedChildren.Any(s => s.AdmissionId == doc.AdmissionId);
+                }
+
+                if (!isSubmitter && !isLinkedParent) return Forbid();
             }
 
-            var fullPath = Path.GetFullPath(doc.StoragePath);
             var allowedRoot = Path.GetFullPath(Path.Combine(
                 _environment.ContentRootPath,
                 _configuration["FileStorage:AdmissionDocumentsPath"] ?? Path.Combine("App_Data", "AdmissionDocuments")));
+            var fullPath = Path.GetFullPath(doc.StoragePath);
 
-            if (!fullPath.StartsWith(allowedRoot, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+            if (!FileValidationHelper.IsPathWithinRoot(fullPath, allowedRoot) || !System.IO.File.Exists(fullPath))
             {
                 return NotFound();
             }
 
-            return PhysicalFile(fullPath, doc.ContentType ?? "application/octet-stream", doc.OriginalFileName);
+            var safeName = Path.GetFileName(doc.OriginalFileName);
+            return PhysicalFile(
+                fullPath,
+                "application/octet-stream",
+                string.IsNullOrWhiteSpace(safeName) ? "document" : safeName);
         }
 
         private void ValidateFile(IFormFile? file, string fieldName, HashSet<string> allowedExt, long maxBytes, string msg)
@@ -500,26 +539,13 @@ namespace CampusOne.Controllers
             if (file == null || file.Length == 0) return;
 
             var ext = Path.GetExtension(file.FileName);
-            if (string.IsNullOrEmpty(ext) || !allowedExt.Contains(ext) || file.Length > maxBytes || !HasValidSignature(file, ext))
+            if (string.IsNullOrEmpty(ext) ||
+                !allowedExt.Contains(ext) ||
+                file.Length > maxBytes ||
+                !FileValidationHelper.HasValidFileSignature(file, ext))
             {
                 ModelState.AddModelError(fieldName, msg);
             }
-        }
-
-        private static bool HasValidSignature(IFormFile file, string ext)
-        {
-            Span<byte> header = stackalloc byte[8];
-            using var stream = file.OpenReadStream();
-            var read = stream.Read(header);
-            if (read < 3) return false;
-
-            return ext.ToLowerInvariant() switch
-            {
-                ".pdf" => read >= 4 && header[0] == 0x25 && header[1] == 0x50 && header[2] == 0x44 && header[3] == 0x46,
-                ".png" => read >= 8 && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47,
-                ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-                _ => false
-            };
         }
 
         private async Task TrySaveDocumentAsync(

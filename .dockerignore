@@ -10,6 +10,8 @@ App_Data
 .env.*
 secrets.json
 appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
 appsettings.*.local.json
 *.user
 *.suo

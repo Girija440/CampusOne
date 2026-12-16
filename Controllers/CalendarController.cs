@@ -14,6 +14,7 @@ namespace CampusOne.Controllers
     {
         private readonly ICalendarService _calendarService;
         private readonly INotificationService _notificationService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
@@ -31,11 +32,13 @@ namespace CampusOne.Controllers
         public CalendarController(
             ICalendarService calendarService,
             INotificationService notificationService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _calendarService = calendarService;
             _notificationService = notificationService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
@@ -458,12 +461,8 @@ namespace CampusOne.Controllers
             return "Parent";
         }
 
-        private async Task<Teacher?> ResolveCurrentTeacherAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            return await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || (email != null && t.Email == email));
-        }
+        private Task<Teacher?> ResolveCurrentTeacherAsync()
+            => _portalResolver.ResolveTeacherAsync(User, activeOnly: true);
 
         private async Task<List<int>> ResolveScopedClassIdsAsync(string role)
         {
@@ -472,39 +471,20 @@ namespace CampusOne.Controllers
                 return await _context.AcademicClasses.Where(c => c.IsActive).Select(c => c.Id).ToListAsync();
             }
 
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-
             if (role == "Teacher")
             {
-                var teacher = await ResolveCurrentTeacherAsync();
-                if (teacher == null) return new List<int>();
-                return await _context.TeacherAssignments.Where(ta => ta.TeacherId == teacher.Id).Select(ta => ta.AcademicClassId)
-                    .Union(_context.Timetables.Where(t => t.TeacherId == teacher.Id).Select(t => t.AcademicClassId))
-                    .Union(_context.Sections.Where(s => s.ClassTeacherId == teacher.Id).Select(s => s.AcademicClassId))
-                    .Distinct()
-                    .ToListAsync();
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                return scope?.ClassIds.ToList() ?? new List<int>();
             }
 
             if (role == "Student")
             {
-                return await _context.Students
-                    .Where(s => s.IsActive && (s.UserId == userId || (email != null && s.Email == email)))
-                    .Select(s => s.AcademicClassId)
-                    .Distinct()
-                    .ToListAsync();
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
+                return student != null ? new List<int> { student.AcademicClassId } : new List<int>();
             }
 
-            var parent = await _context.Parents
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-
-            return parent?.StudentParents
-                .Where(sp => sp.Student != null && sp.Student.IsActive)
-                .Select(sp => sp.Student!.AcademicClassId)
-                .Distinct()
-                .ToList() ?? new List<int>();
+            var children = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
+            return children.Select(c => c.AcademicClassId).Distinct().ToList();
         }
 
         private async Task PopulateAdminLookupsAsync()

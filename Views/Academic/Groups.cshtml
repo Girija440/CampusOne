@@ -148,7 +148,7 @@
                                         <input type="hidden" name="id" value="@g.Id" />
                                         <button type="submit" class="btn btn-outline btn-sm">@(g.IsActive ? "Deactivate" : "Activate")</button>
                                     </form>
-                                    <form asp-action="DeleteGroup" method="post" onsubmit="return confirm('Delete stream @g.Name?');">
+                                    <form asp-action="DeleteGroup" method="post" data-confirm="Delete stream @g.Name?">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@g.Id" />
                                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>

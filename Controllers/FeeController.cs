@@ -13,17 +13,17 @@ namespace CampusOne.Controllers
     public class FeeController : Controller
     {
         private readonly IFeeService _feeService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
-        private readonly UserManager<ApplicationUser> _userManager;
 
         public FeeController(
             IFeeService feeService,
-            ApplicationDbContext context,
-            UserManager<ApplicationUser> userManager)
+            IPortalUserResolver portalResolver,
+            ApplicationDbContext context)
         {
             _feeService = feeService;
+            _portalResolver = portalResolver;
             _context = context;
-            _userManager = userManager;
         }
 
         [HttpGet]
@@ -220,25 +220,8 @@ namespace CampusOne.Controllers
             return View(pending);
         }
 
-        private async Task<List<int>> GetAccessibleStudentIdsAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-
-            if (User.IsInRole("Student"))
-            {
-                return await _context.Students
-                    .Where(s => s.UserId == userId || (email != null && s.Email == email))
-                    .Select(s => s.Id)
-                    .ToListAsync();
-            }
-
-            var parent = await _context.Parents
-                .Include(p => p.StudentParents)
-                .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-
-            return parent?.StudentParents.Select(sp => sp.StudentId).ToList() ?? new List<int>();
-        }
+        private Task<List<int>> GetAccessibleStudentIdsAsync()
+            => _portalResolver.ResolveAccessibleStudentIdsAsync(User, activeOnly: false);
 
         private async Task PopulateLookupsAsync()
         {

@@ -1,6 +1,7 @@
 using CampusOne.Data;
 using CampusOne.Interfaces;
 using CampusOne.Models;
+using CampusOne.Services;
 using CampusOne.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -14,6 +15,7 @@ namespace CampusOne.Controllers
     {
         private readonly IAssignmentService _assignmentService;
         private readonly INotificationService _notificationService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
@@ -27,12 +29,14 @@ namespace CampusOne.Controllers
         public AssignmentController(
             IAssignmentService assignmentService,
             INotificationService notificationService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             IWebHostEnvironment environment)
         {
             _assignmentService = assignmentService;
             _notificationService = notificationService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
             _environment = environment;
@@ -190,6 +194,7 @@ namespace CampusOne.Controllers
         [Authorize(Roles = "Admin,Teacher")]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(12 * 1024 * 1024)]
         public async Task<IActionResult> Create(AssignmentFormViewModel model)
         {
             var currentTeacher = User.IsInRole("Teacher") ? await ResolveCurrentTeacherAsync() : null;
@@ -233,7 +238,15 @@ namespace CampusOne.Controllers
                 CreatedByUserId = _userManager.GetUserId(User)
             };
 
-            await _assignmentService.CreateAssignmentAsync(assignment);
+            try
+            {
+                await _assignmentService.CreateAssignmentAsync(assignment);
+            }
+            catch
+            {
+                DeletePrivateFileIfUnused(storedPath);
+                throw;
+            }
 
             if (assignment.IsActive)
             {
@@ -281,6 +294,7 @@ namespace CampusOne.Controllers
         [Authorize(Roles = "Admin,Teacher")]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(12 * 1024 * 1024)]
         public async Task<IActionResult> Edit(AssignmentFormViewModel model)
         {
             var existing = await _assignmentService.GetAssignmentByIdAsync(model.Id);
@@ -304,6 +318,7 @@ namespace CampusOne.Controllers
                 return View(model);
             }
 
+            var oldStoredPath = existing.AttachmentStoredPath;
             string? newPath = null;
             string? newName = null;
             if (model.Attachment != null && model.Attachment.Length > 0)
@@ -311,25 +326,45 @@ namespace CampusOne.Controllers
                 (newPath, newName) = await SavePrivateFileAsync(model.Attachment, "AssignmentResources");
             }
 
-            await _assignmentService.UpdateAssignmentAsync(new Assignment
+            try
             {
-                Id = model.Id,
-                AcademicYearId = model.AcademicYearId,
-                AcademicClassId = model.AcademicClassId,
-                AcademicGroupId = model.AcademicGroupId > 0 ? model.AcademicGroupId : null,
-                SectionId = model.SectionId > 0 ? model.SectionId : null,
-                SubjectId = model.SubjectId,
-                TeacherId = model.TeacherId,
-                Title = model.Title.Trim(),
-                Instructions = model.Instructions.Trim(),
-                AssignedDate = model.AssignedDate.Date,
-                DueDate = model.DueDate.Date,
-                MaxMarks = Math.Round(model.MaxMarks, 2),
-                AttachmentStoredPath = newPath,
-                AttachmentFileName = newName,
-                AllowSubmissions = model.AllowSubmissions,
-                IsActive = model.IsActive
-            });
+                await _assignmentService.UpdateAssignmentAsync(new Assignment
+                {
+                    Id = model.Id,
+                    AcademicYearId = model.AcademicYearId,
+                    AcademicClassId = model.AcademicClassId,
+                    AcademicGroupId = model.AcademicGroupId > 0 ? model.AcademicGroupId : null,
+                    SectionId = model.SectionId > 0 ? model.SectionId : null,
+                    SubjectId = model.SubjectId,
+                    TeacherId = model.TeacherId,
+                    Title = model.Title.Trim(),
+                    Instructions = model.Instructions.Trim(),
+                    AssignedDate = model.AssignedDate.Date,
+                    DueDate = model.DueDate.Date,
+                    MaxMarks = Math.Round(model.MaxMarks, 2),
+                    AttachmentStoredPath = newPath,
+                    AttachmentFileName = newName,
+                    AllowSubmissions = model.AllowSubmissions,
+                    IsActive = model.IsActive
+                });
+
+                if (!string.IsNullOrWhiteSpace(newPath) &&
+                    !string.IsNullOrWhiteSpace(oldStoredPath) &&
+                    !string.Equals(newPath, oldStoredPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    var stillReferenced = await _context.Assignments
+                        .AnyAsync(a => a.Id != model.Id && a.AttachmentStoredPath == oldStoredPath);
+                    if (!stillReferenced)
+                    {
+                        DeletePrivateFileIfUnused(oldStoredPath);
+                    }
+                }
+            }
+            catch
+            {
+                DeletePrivateFileIfUnused(newPath);
+                throw;
+            }
 
             TempData["SuccessMessage"] = "Assignment updated successfully.";
             return RedirectToAction(nameof(Details), new { id = model.Id });
@@ -422,6 +457,7 @@ namespace CampusOne.Controllers
         [Authorize(Roles = "Student")]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(12 * 1024 * 1024)]
         public async Task<IActionResult> Submit(AssignmentSubmissionInputViewModel model)
         {
             var assignment = await _assignmentService.GetAssignmentByIdAsync(model.AssignmentId);
@@ -431,6 +467,16 @@ namespace CampusOne.Controllers
             if (student == null || !assignment.IsActive || !IsStudentEligible(student, assignment))
             {
                 return Forbid();
+            }
+
+            if (!ModelState.IsValid)
+            {
+                var firstError = ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+                TempData["ErrorMessage"] = firstError ?? "Submission details are invalid.";
+                return RedirectToAction(nameof(Details), new { id = assignment.Id });
             }
 
             var hasNotes = !string.IsNullOrWhiteSpace(model.SubmissionNotes);
@@ -444,7 +490,10 @@ namespace CampusOne.Controllers
             if (hasFile)
             {
                 var ext = Path.GetExtension(model.SubmissionFile!.FileName);
-                if (string.IsNullOrEmpty(ext) || !AllowedExtensions.Contains(ext) || model.SubmissionFile.Length > MaxAttachmentBytes || !HasValidFileSignature(model.SubmissionFile, ext))
+                if (string.IsNullOrEmpty(ext) ||
+                    !AllowedExtensions.Contains(ext) ||
+                    model.SubmissionFile.Length > MaxAttachmentBytes ||
+                    !FileValidationHelper.HasValidFileSignature(model.SubmissionFile, ext))
                 {
                     TempData["ErrorMessage"] = "Submission file must be a valid PDF, DOC, DOCX, TXT, JPG, PNG, or ZIP file up to 10 MB.";
                     return RedirectToAction(nameof(Details), new { id = assignment.Id });
@@ -555,14 +604,14 @@ namespace CampusOne.Controllers
 
             if (!await CanAccessAssignmentAsync(assignment)) return Forbid();
 
-            var allowedRoot = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "App_Data", "AssignmentResources"));
+            var allowedRoot = Path.Combine(_environment.ContentRootPath, "App_Data", "AssignmentResources");
             var fullPath = Path.GetFullPath(assignment.AttachmentStoredPath);
-            if (!fullPath.StartsWith(allowedRoot, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+            if (!FileValidationHelper.IsPathWithinRoot(fullPath, allowedRoot) || !System.IO.File.Exists(fullPath))
             {
                 return NotFound();
             }
 
-            return PhysicalFile(fullPath, "application/octet-stream", assignment.AttachmentFileName ?? "attachment");
+            return PhysicalFile(fullPath, "application/octet-stream", Path.GetFileName(assignment.AttachmentFileName) ?? "attachment");
         }
 
         [HttpGet]
@@ -595,14 +644,14 @@ namespace CampusOne.Controllers
 
             if (!authorized) return Forbid();
 
-            var allowedRoot = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "App_Data", "AssignmentSubmissions"));
+            var allowedRoot = Path.Combine(_environment.ContentRootPath, "App_Data", "AssignmentSubmissions");
             var fullPath = Path.GetFullPath(submission.FileStoredPath);
-            if (!fullPath.StartsWith(allowedRoot, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+            if (!FileValidationHelper.IsPathWithinRoot(fullPath, allowedRoot) || !System.IO.File.Exists(fullPath))
             {
                 return NotFound();
             }
 
-            return PhysicalFile(fullPath, "application/octet-stream", submission.FileOriginalName ?? "submission");
+            return PhysicalFile(fullPath, "application/octet-stream", Path.GetFileName(submission.FileOriginalName) ?? "submission");
         }
 
         private async Task<bool> CanAccessAssignmentAsync(Assignment assignment)
@@ -686,7 +735,8 @@ namespace CampusOne.Controllers
                 var scheduledSubject = await _context.Timetables.AnyAsync(t =>
                     t.TeacherId == currentTeacher.Id &&
                     t.AcademicClassId == model.AcademicClassId &&
-                    t.SubjectId == model.SubjectId);
+                    t.SubjectId == model.SubjectId &&
+                    (!model.SectionId.HasValue || t.SectionId == model.SectionId));
 
                 var isClassTeacher = model.SectionId.HasValue && await _context.Sections.AnyAsync(s =>
                     s.Id == model.SectionId.Value && s.ClassTeacherId == currentTeacher.Id);
@@ -700,30 +750,29 @@ namespace CampusOne.Controllers
             if (model.Attachment != null && model.Attachment.Length > 0)
             {
                 var ext = Path.GetExtension(model.Attachment.FileName);
-                if (string.IsNullOrEmpty(ext) || !AllowedExtensions.Contains(ext) || model.Attachment.Length > MaxAttachmentBytes || !HasValidFileSignature(model.Attachment, ext))
+                if (string.IsNullOrEmpty(ext) ||
+                    !AllowedExtensions.Contains(ext) ||
+                    model.Attachment.Length > MaxAttachmentBytes ||
+                    !FileValidationHelper.HasValidFileSignature(model.Attachment, ext))
                 {
                     ModelState.AddModelError(nameof(model.Attachment), "Attachment must be a valid PDF, DOC, DOCX, TXT, JPG, PNG, or ZIP file up to 10 MB.");
                 }
             }
         }
 
-        private static bool HasValidFileSignature(IFormFile file, string ext)
+        private void DeletePrivateFileIfUnused(string? storedPath)
         {
-            Span<byte> header = stackalloc byte[8];
-            using var stream = file.OpenReadStream();
-            var read = stream.Read(header);
-            if (read == 0) return false;
-
-            return ext.ToLowerInvariant() switch
+            if (string.IsNullOrWhiteSpace(storedPath))
             {
-                ".pdf" => read >= 4 && header[0] == 0x25 && header[1] == 0x50 && header[2] == 0x44 && header[3] == 0x46,
-                ".png" => read >= 8 && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47,
-                ".jpg" or ".jpeg" => read >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-                ".zip" or ".docx" => read >= 4 && header[0] == 0x50 && header[1] == 0x4B && (header[2] == 0x03 || header[2] == 0x05),
-                ".doc" => read >= 4 && header[0] == 0xD0 && header[1] == 0xCF && header[2] == 0x11 && header[3] == 0xE0,
-                ".txt" => !header[..read].Contains((byte)0x00),
-                _ => false
-            };
+                return;
+            }
+
+            var allowedRoot = Path.Combine(_environment.ContentRootPath, "App_Data", "AssignmentResources");
+            var fullPath = Path.GetFullPath(storedPath);
+            if (FileValidationHelper.IsPathWithinRoot(fullPath, allowedRoot) && System.IO.File.Exists(fullPath))
+            {
+                System.IO.File.Delete(fullPath);
+            }
         }
 
         private async Task NotifyAssignmentPublishedAsync(Assignment assignment)
@@ -888,42 +937,14 @@ namespace CampusOne.Controllers
             };
         }
 
-        private async Task<Teacher?> ResolveCurrentTeacherAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            return await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || (email != null && t.Email == email));
-        }
+        private Task<Teacher?> ResolveCurrentTeacherAsync()
+            => _portalResolver.ResolveTeacherAsync(User, activeOnly: true);
 
-        private async Task<Student?> ResolveCurrentStudentAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            return await _context.Students
-                .Include(s => s.AcademicClass)
-                .Include(s => s.Section)
-                .FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
-        }
+        private Task<Student?> ResolveCurrentStudentAsync()
+            => _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: true);
 
-        private async Task<List<Student>> ResolveParentChildrenAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            var parent = await _context.Parents
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                        .ThenInclude(s => s!.AcademicClass)
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                        .ThenInclude(s => s!.Section)
-                .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-
-            return parent?.StudentParents
-                .Where(sp => sp.Student != null && sp.Student.IsActive)
-                .Select(sp => sp.Student!)
-                .OrderBy(s => s.FirstName)
-                .ToList() ?? new List<Student>();
-        }
+        private Task<List<Student>> ResolveParentChildrenAsync()
+            => _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
 
         private async Task PopulateIndexFiltersAsync(int? teacherId, int? classScopeId = null)
         {

@@ -163,7 +163,10 @@
 
                         @if (!string.IsNullOrWhiteSpace(safeLink))
                         {
-                            <a asp-action="Open" asp-route-id="@notification.Id" class="btn btn-outline btn-sm">Open</a>
+                            <form asp-action="Open" asp-route-id="@notification.Id" method="post" style="display:inline;margin:0;">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline btn-sm">Open</button>
+                            </form>
                         }
 
                         @if (!notification.IsRead)

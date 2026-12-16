@@ -14,6 +14,7 @@ namespace CampusOne.Controllers
     {
         private readonly IStudentService _studentService;
         private readonly IAcademicService _academicService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
@@ -21,12 +22,14 @@ namespace CampusOne.Controllers
         public StudentController(
             IStudentService studentService,
             IAcademicService academicService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager)
         {
             _studentService = studentService;
             _academicService = academicService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
             _roleManager = roleManager;
@@ -43,8 +46,10 @@ namespace CampusOne.Controllers
 
             if (!User.IsInRole("Admin"))
             {
-                var scope = await GetTeacherStudentScopeAsync();
-                students = students.Where(s => IsStudentInScope(s, scope));
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                students = scope == null
+                    ? Enumerable.Empty<Student>()
+                    : students.Where(scope.CoversStudent);
             }
 
             if (classId.HasValue)
@@ -121,10 +126,15 @@ namespace CampusOne.Controllers
 
             if (!isAdmin)
             {
-                var scope = await GetTeacherStudentScopeAsync();
-                if (!scope.ClassIds.Contains(model.AcademicClassId))
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null || !scope.CoversSection(model.AcademicClassId, model.SectionId))
                 {
-                    ModelState.AddModelError(nameof(model.AcademicClassId), "You may only add students to standards assigned to you.");
+                    ModelState.AddModelError(nameof(model.SectionId), "You may only add students to standards and sections assigned to you.");
+                }
+
+                if (model.ExistingParentId.HasValue && model.ExistingParentId.Value > 0)
+                {
+                    ModelState.AddModelError(nameof(model.ExistingParentId), "Only administrators may link students to existing school-wide parent records.");
                 }
             }
 
@@ -259,7 +269,7 @@ namespace CampusOne.Controllers
                 await _context.SaveChangesAsync();
 
                 // Link existing Parent OR create/find guardian if parent details entered
-                if (model.ExistingParentId.HasValue && model.ExistingParentId.Value > 0)
+                if (isAdmin && model.ExistingParentId.HasValue && model.ExistingParentId.Value > 0)
                 {
                     var parent = await _context.Parents.FindAsync(model.ExistingParentId.Value);
                     if (parent != null)
@@ -278,8 +288,27 @@ namespace CampusOne.Controllers
                 {
                     var parentEmail = string.IsNullOrWhiteSpace(model.ParentEmail) ? null : model.ParentEmail.Trim();
                     var parentMobile = model.ParentMobile.Trim();
-                    var parent = await _context.Parents.FirstOrDefaultAsync(p =>
-                        (parentEmail != null && p.Email == parentEmail) || p.Mobile == parentMobile);
+                    Parent? parent = null;
+
+                    var candidateParents = await _context.Parents
+                        .Where(p => (parentEmail != null && p.Email == parentEmail) || p.Mobile == parentMobile)
+                        .ToListAsync();
+
+                    foreach (var cand in candidateParents)
+                    {
+                        if (string.IsNullOrEmpty(cand.UserId))
+                        {
+                            parent = cand;
+                            break;
+                        }
+
+                        var linkedUser = await _userManager.FindByIdAsync(cand.UserId);
+                        if (linkedUser != null && linkedUser.EmailConfirmed)
+                        {
+                            parent = cand;
+                            break;
+                        }
+                    }
 
                     if (parent == null)
                     {
@@ -287,7 +316,10 @@ namespace CampusOne.Controllers
                         if (parentEmail != null)
                         {
                             var parentUser = await _userManager.FindByEmailAsync(parentEmail);
-                            linkedParentUserId = parentUser?.Id;
+                            if (parentUser != null && parentUser.EmailConfirmed)
+                            {
+                                linkedParentUserId = parentUser.Id;
+                            }
                         }
 
                         parent = new Parent
@@ -336,8 +368,8 @@ namespace CampusOne.Controllers
 
             if (!User.IsInRole("Admin"))
             {
-                var scope = await GetTeacherStudentScopeAsync();
-                if (!IsStudentInScope(student, scope))
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null || !scope.CoversStudent(student))
                 {
                     return Forbid();
                 }
@@ -522,56 +554,11 @@ namespace CampusOne.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        private sealed record TeacherStudentScope(
-            HashSet<int> ClassIds,
-            HashSet<(int ClassId, int? SectionId)> Pairs);
-
-        private async Task<TeacherStudentScope> GetTeacherStudentScopeAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-            if (teacher == null)
-                return new TeacherStudentScope(new HashSet<int>(), new HashSet<(int, int?)>());
-
-            var pairs = new HashSet<(int ClassId, int? SectionId)>();
-
-            // 1. Class Teacher assignments
-            var ctSections = await _context.Sections
-                .Where(s => s.ClassTeacherId == teacher.Id && s.IsActive)
-                .Select(s => new { s.AcademicClassId, s.Id })
-                .ToListAsync();
-            foreach (var s in ctSections)
-                pairs.Add((s.AcademicClassId, s.Id));
-
-            // 2. Subject Teacher assignments
-            var taList = await _context.TeacherAssignments
-                .Where(ta => ta.TeacherId == teacher.Id)
-                .Select(ta => new { ta.AcademicClassId, ta.SectionId })
-                .ToListAsync();
-            foreach (var ta in taList)
-                pairs.Add((ta.AcademicClassId, ta.SectionId));
-
-            // 3. Timetable periods
-            var ttList = await _context.Timetables
-                .Where(t => t.TeacherId == teacher.Id)
-                .Select(t => new { t.AcademicClassId, t.SectionId })
-                .ToListAsync();
-            foreach (var t in ttList)
-                pairs.Add((t.AcademicClassId, t.SectionId));
-
-            var classIds = pairs.Select(p => p.ClassId).ToHashSet();
-            return new TeacherStudentScope(classIds, pairs);
-        }
-
-        private static bool IsStudentInScope(Student student, TeacherStudentScope scope)
-        {
-            return scope.Pairs.Contains((student.AcademicClassId, null))
-                || scope.Pairs.Contains((student.AcademicClassId, student.SectionId));
-        }
-
         private async Task PopulateFormLookupsAsync()
         {
+            var isAdmin = User.IsInRole("Admin");
+            TeacherScope? scope = isAdmin ? null : await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+
             var classesQuery = _context.AcademicClasses.Include(c => c.AcademicYear).Where(c => c.IsActive).AsQueryable();
             var sectionsQuery = _context.Sections
                 .Include(s => s.AcademicClass)
@@ -583,12 +570,12 @@ namespace CampusOne.Controllers
                 .Where(g => g.IsActive)
                 .AsQueryable();
 
-            if (!User.IsInRole("Admin"))
+            if (!isAdmin)
             {
-                var scope = await GetTeacherStudentScopeAsync();
-                classesQuery = classesQuery.Where(c => scope.ClassIds.Contains(c.Id));
-                sectionsQuery = sectionsQuery.Where(s => scope.ClassIds.Contains(s.AcademicClassId));
-                groupsQuery = groupsQuery.Where(g => scope.ClassIds.Contains(g.AcademicClassId));
+                var classIds = scope?.ClassIds ?? new HashSet<int>();
+                classesQuery = classesQuery.Where(c => classIds.Contains(c.Id));
+                sectionsQuery = sectionsQuery.Where(s => classIds.Contains(s.AcademicClassId));
+                groupsQuery = groupsQuery.Where(g => classIds.Contains(g.AcademicClassId));
             }
 
             ViewBag.Classes = await classesQuery
@@ -599,12 +586,20 @@ namespace CampusOne.Controllers
                 .OrderBy(g => g.AcademicClass!.DisplayOrder)
                 .ThenBy(g => g.Name)
                 .ToListAsync();
-            ViewBag.Sections = await sectionsQuery
+
+            var candidateSections = await sectionsQuery
                 .OrderBy(s => s.AcademicClass!.DisplayOrder)
                 .ThenBy(s => s.AcademicGroup != null ? s.AcademicGroup.Name : "")
                 .ThenBy(s => s.Name)
                 .ToListAsync();
-            ViewBag.Parents = await _context.Parents.OrderBy(p => p.FullName).ToListAsync();
+
+            ViewBag.Sections = isAdmin
+                ? candidateSections
+                : (scope == null ? new List<Section>() : candidateSections.Where(s => scope.CoversSection(s.AcademicClassId, s.Id)).ToList());
+
+            ViewBag.Parents = isAdmin
+                ? await _context.Parents.OrderBy(p => p.FullName).ToListAsync()
+                : new List<Parent>();
         }
 
         private async Task<string> GenerateNextStudentNumberAsync()

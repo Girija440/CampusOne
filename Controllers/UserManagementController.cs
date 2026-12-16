@@ -288,6 +288,18 @@ namespace CampusOne.Controllers
                 ? $"Account '{user.Email}' has been {(user.IsActive ? "activated" : "deactivated")}."
                 : "Unable to update account status.";
 
+            if (result.Succeeded && !string.IsNullOrEmpty(currentUserId))
+            {
+                await _adminPasswordResetService.RecordAdminSecurityEventAsync(
+                    user.Id,
+                    currentUserId,
+                    user.IsActive ? "AccountActivated" : "AccountDeactivated",
+                    "Success",
+                    $"Administrator {(user.IsActive ? "activated" : "deactivated")} account",
+                    HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                    HttpContext?.RequestAborted ?? CancellationToken.None);
+            }
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -336,6 +348,18 @@ namespace CampusOne.Controllers
                 ? $"Updated role for '{user.Email}' to {role}."
                 : "Unable to assign selected role.";
 
+            if (addResult.Succeeded && !string.IsNullOrEmpty(currentUserId))
+            {
+                await _adminPasswordResetService.RecordAdminSecurityEventAsync(
+                    user.Id,
+                    currentUserId,
+                    "RoleChanged",
+                    "Success",
+                    $"Administrator changed role to {role}",
+                    HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                    HttpContext?.RequestAborted ?? CancellationToken.None);
+            }
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -343,51 +367,20 @@ namespace CampusOne.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ResetTemporaryPassword(string id, string temporaryPassword)
         {
-            var user = await _userManager.FindByIdAsync(id);
-            if (user == null)
+            var adminUserId = _userManager.GetUserId(User);
+            if (string.IsNullOrWhiteSpace(adminUserId))
             {
-                TempData["ErrorMessage"] = "User account was not found.";
-                return RedirectToAction(nameof(Index));
+                return Challenge();
             }
 
-            if (string.IsNullOrWhiteSpace(temporaryPassword) || temporaryPassword.Length < 8)
-            {
-                TempData["ErrorMessage"] = "Temporary password must be at least 8 characters long and meet password complexity rules.";
-                return RedirectToAction(nameof(Index));
-            }
+            var res = await _adminPasswordResetService.SetTemporaryPasswordAsync(
+                id,
+                adminUserId,
+                temporaryPassword,
+                HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                HttpContext?.RequestAborted ?? CancellationToken.None);
 
-            foreach (var validator in _userManager.PasswordValidators)
-            {
-                var valRes = await validator.ValidateAsync(_userManager, user, temporaryPassword);
-                if (!valRes.Succeeded)
-                {
-                    TempData["ErrorMessage"] = string.Join(" ", valRes.Errors.Select(e => e.Description));
-                    return RedirectToAction(nameof(Index));
-                }
-            }
-
-            if (await _userManager.HasPasswordAsync(user))
-            {
-                var removeRes = await _userManager.RemovePasswordAsync(user);
-                if (!removeRes.Succeeded)
-                {
-                    TempData["ErrorMessage"] = "Unable to reset password for this user.";
-                    return RedirectToAction(nameof(Index));
-                }
-            }
-
-            var addRes = await _userManager.AddPasswordAsync(user, temporaryPassword);
-            if (!addRes.Succeeded)
-            {
-                TempData["ErrorMessage"] = string.Join(" ", addRes.Errors.Select(e => e.Description));
-                return RedirectToAction(nameof(Index));
-            }
-
-            user.MustChangePassword = true;
-            await _userManager.UpdateAsync(user);
-            await _userManager.UpdateSecurityStampAsync(user);
-
-            TempData["SuccessMessage"] = $"Temporary password set for '{user.Email}'. User will be required to change it on next sign-in.";
+            TempData[res.Succeeded ? "SuccessMessage" : "ErrorMessage"] = res.Message ?? "Unable to reset temporary password.";
             return RedirectToAction(nameof(Index));
         }
     }

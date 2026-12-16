@@ -48,6 +48,56 @@
 
     <div class="content-card">
         <div class="section-heading">
+            <h2>Portal Account Linking</h2>
+            <span class="status-badge @(string.IsNullOrWhiteSpace(Model.UserId) ? "badge-warning" : "badge-success")">
+                @(string.IsNullOrWhiteSpace(Model.UserId) ? "Unlinked" : "Linked")
+            </span>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.UserId))
+        {
+            <p class="text-muted" style="margin:0;">
+                This parent profile is linked to Identity user <strong>@Model.UserId</strong>.
+            </p>
+        }
+        else
+        {
+            <div class="dashboard-grid">
+                <form asp-action="LinkUserAccount" method="post" class="card" style="margin-bottom:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="parentId" value="@Model.Id" />
+                    <h3 style="margin-top:0;">Link Existing Verified Account</h3>
+                    <div class="form-group">
+                        <label for="linkUserEmail">Registered Account Email</label>
+                        <input id="linkUserEmail" name="userEmail" type="email" value="@Model.Email" required />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Link Existing User</button>
+                    </div>
+                </form>
+
+                <form asp-action="CreateParentLogin" method="post" class="card" style="margin-bottom:0;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="parentId" value="@Model.Id" />
+                    <h3 style="margin-top:0;">Provision New Parent Login</h3>
+                    <div class="form-group">
+                        <label for="provEmail">Login Email</label>
+                        <input id="provEmail" name="email" type="email" value="@Model.Email" required />
+                    </div>
+                    <div class="form-group" style="margin-top:10px;">
+                        <label for="provTempPassword">Temporary Password</label>
+                        <input id="provTempPassword" name="temporaryPassword" type="password" minlength="8" autocomplete="new-password" required />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-success">Provision Login</button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+
+    <div class="content-card">
+        <div class="section-heading">
             <h2>Link Student to Guardian</h2>
         </div>
         <form asp-action="LinkStudent" method="post">

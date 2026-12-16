@@ -50,6 +50,11 @@ namespace CampusOne.Services
 
         public async Task<bool> AssignFeeAsync(StudentFee studentFee)
         {
+            if (studentFee.TotalAmount <= 0 || studentFee.PaidAmount < 0 || studentFee.PaidAmount > studentFee.TotalAmount)
+            {
+                return false;
+            }
+
             studentFee.BalanceAmount =
                 studentFee.TotalAmount - studentFee.PaidAmount;
 

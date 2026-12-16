@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.IO;
 using CampusOne.Data;
+using CampusOne.Filters;
 using CampusOne.Models;
 using CampusOne.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using CampusOne.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
@@ -89,7 +92,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    options.ValidationInterval = TimeSpan.FromMinutes(5);
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
 });
 
 builder.Services.ConfigureExternalCookie(options =>
@@ -112,9 +115,12 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
             options.ClientSecret = googleClientSecret;
             options.CallbackPath = "/signin-google";
             options.SaveTokens = false;
+            options.ClaimActions.MapJsonKey("email_verified", "email_verified");
             options.CorrelationCookie.HttpOnly = true;
             options.CorrelationCookie.SameSite = SameSiteMode.Lax;
-            options.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.CorrelationCookie.SecurePolicy = !builder.Environment.IsDevelopment()
+                ? CookieSecurePolicy.Always
+                : CookieSecurePolicy.SameAsRequest;
             options.Events.OnRemoteFailure = context =>
             {
                 context.HandleResponse();
@@ -130,7 +136,7 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
 }
 
 // --------------------------------------------------
-// 3A. FORWARDED HEADERS FOR LOCAL REVERSE PROXY (NGROK)
+// 3A. REVERSE PROXY FORWARDED HEADERS
 // --------------------------------------------------
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -140,28 +146,52 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         ForwardedHeaders.XForwardedProto |
         ForwardedHeaders.XForwardedHost;
 
-    // Preserve default loopback proxy trust (127.0.0.1 and ::1) for local ngrok agent;
-    // in non-development hosting (e.g., Render), trust internal private reverse-proxy subnets.
-    options.ForwardLimit = 2;
+    // Limit to 1 trusted edge proxy hop by default so client-supplied X-Forwarded-For values cannot spoof RemoteIpAddress
+    options.ForwardLimit = builder.Configuration.GetValue<int?>("ReverseProxy:ForwardLimit") ?? 1;
     options.RequireHeaderSymmetry = false;
 
-    if (!builder.Environment.IsDevelopment())
+    if (builder.Environment.IsDevelopment())
     {
-        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
-        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
-        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
-        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("100.64.0.0/10"));
+        options.AllowedHosts.Add("localhost");
+        options.AllowedHosts.Add("127.0.0.1");
+        options.AllowedHosts.Add("[::1]");
+        options.AllowedHosts.Add("*.ngrok-free.dev");
+        options.AllowedHosts.Add("*.ngrok-free.app");
+        options.AllowedHosts.Add("*.ngrok.dev");
+        options.AllowedHosts.Add("*.ngrok.app");
+        options.AllowedHosts.Add("*.ngrok.io");
     }
+    else
+    {
+        // Configurable Render/reverse-proxy CIDRs when pinning exact infrastructure networks
+        var configuredCidrs = builder.Configuration["ReverseProxy:KnownProxyCidrs"]?
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    options.AllowedHosts.Add("localhost");
-    options.AllowedHosts.Add("127.0.0.1");
-    options.AllowedHosts.Add("[::1]");
-    options.AllowedHosts.Add("*.onrender.com");
-    options.AllowedHosts.Add("*.ngrok-free.dev");
-    options.AllowedHosts.Add("*.ngrok-free.app");
-    options.AllowedHosts.Add("*.ngrok.dev");
-    options.AllowedHosts.Add("*.ngrok.app");
-    options.AllowedHosts.Add("*.ngrok.io");
+        if (configuredCidrs != null && configuredCidrs.Length > 0)
+        {
+            foreach (var cidr in configuredCidrs)
+            {
+                if (System.Net.IPNetwork.TryParse(cidr, out var network))
+                {
+                    options.KnownIPNetworks.Add(network);
+                }
+            }
+        }
+        else
+        {
+            // Render internal reverse-proxy subnets (only 1 hop accepted due to ForwardLimit = 1)
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("100.64.0.0/10"));
+        }
+
+        var renderExternalHost = builder.Configuration["RENDER_EXTERNAL_HOSTNAME"];
+        if (!string.IsNullOrWhiteSpace(renderExternalHost))
+        {
+            options.AllowedHosts.Add(renderExternalHost.Trim());
+        }
+        options.AllowedHosts.Add("campusone-8xkc.onrender.com");
+    }
 
     var extraHosts = builder.Configuration["ReverseProxy:AllowedForwardedHosts"]?
         .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -173,6 +203,21 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         }
     }
 });
+
+// --------------------------------------------------
+// 3B. DATA PROTECTION KEY PERSISTENCE
+// --------------------------------------------------
+
+var dataProtectionPath = builder.Configuration["DataProtection:KeysPath"];
+if (string.IsNullOrWhiteSpace(dataProtectionPath))
+{
+    dataProtectionPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+}
+Directory.CreateDirectory(dataProtectionPath);
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("CampusOne")
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
 
 
 // --------------------------------------------------
@@ -195,13 +240,13 @@ builder.Services.AddScoped<IAnnouncementService, AnnouncementService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILeaveService, LeaveService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IPortalUserResolver, PortalUserResolver>();
+builder.Services.AddMemoryCache(options =>
+{
+    options.SizeLimit = 10_000;
+});
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAdminPasswordResetService, AdminPasswordResetService>();
-
-builder.Services.AddScoped<EmailService>();
-builder.Services.AddScoped<IEmailService>(sp => sp.GetRequiredService<EmailService>());
-builder.Services.AddScoped<IEmailSender<ApplicationUser>>(sp => sp.GetRequiredService<EmailService>());
 
 
 // --------------------------------------------------
@@ -213,7 +258,11 @@ builder.Services.AddLocalization(options =>
     options.ResourcesPath = "Resources";
 });
 
-builder.Services.AddControllersWithViews()
+builder.Services.AddScoped<EnforcePasswordChangeFilter>();
+builder.Services.AddControllersWithViews(options =>
+    {
+        options.Filters.AddService<EnforcePasswordChangeFilter>();
+    })
     .AddViewLocalization()
     .AddDataAnnotationsLocalization();
 
@@ -286,8 +335,36 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "SAMEORIGIN";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    headers["Content-Security-Policy"] =
+        "default-src 'self'; " +
+        "script-src 'self'; " +
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data:; " +
+        "font-src 'self'; " +
+        "connect-src 'self'; " +
+        "object-src 'none'; " +
+        "base-uri 'self'; " +
+        "frame-ancestors 'self'; " +
+        "form-action 'self' https://accounts.google.com";
     await next();
 });
+
+if (!app.Environment.IsDevelopment())
+{
+    // Block non-production developer preview assets and source maps in Production
+    app.Use(async (context, next) =>
+    {
+        var reqPath = context.Request.Path.Value;
+        if (!string.IsNullOrEmpty(reqPath) &&
+            (reqPath.Equals("/Icons/icon-preview.html", StringComparison.OrdinalIgnoreCase) ||
+             reqPath.EndsWith(".map", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        await next();
+    });
+}
 
 
 // --------------------------------------------------

@@ -14,15 +14,18 @@ namespace CampusOne.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly INotificationService _notificationService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public ResultController(
             ApplicationDbContext context,
             INotificationService notificationService,
+            IPortalUserResolver portalResolver,
             UserManager<ApplicationUser> userManager)
         {
             _context = context;
             _notificationService = notificationService;
+            _portalResolver = portalResolver;
             _userManager = userManager;
         }
 
@@ -43,37 +46,36 @@ namespace CampusOne.Controllers
                 marksQuery = marksQuery.Where(m => m.ExamSubject != null && m.ExamSubject.ExamId == examId.Value);
             }
 
+            TeacherScope? teacherScope = null;
+            List<int> accessibleChildClassIds = new();
+
             if (User.IsInRole("Admin"))
             {
                 // Full visibility
             }
             else if (User.IsInRole("Teacher"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-                var subjectIds = teacher == null
-                    ? new List<int>()
-                    : await _context.TeacherAssignments
-                        .Where(ta => ta.TeacherId == teacher.Id)
-                        .Select(ta => ta.SubjectId)
-                        .Union(_context.Timetables.Where(t => t.TeacherId == teacher.Id).Select(t => t.SubjectId))
-                        .Distinct()
-                        .ToListAsync();
+                teacherScope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                var subjectIds = teacherScope?.SubjectScopes.Select(s => s.SubjectId).Distinct().ToList() ?? new List<int>();
+                var classIds = teacherScope?.SubjectScopes.Select(s => s.ClassId).Distinct().ToList() ?? new List<int>();
 
-                marksQuery = marksQuery.Where(m => m.ExamSubject != null && subjectIds.Contains(m.ExamSubject.SubjectId));
+                marksQuery = marksQuery.Where(m =>
+                    m.ExamSubject != null &&
+                    m.ExamSubject.Exam != null &&
+                    m.Student != null &&
+                    subjectIds.Contains(m.ExamSubject.SubjectId) &&
+                    classIds.Contains(m.ExamSubject.Exam.AcademicClassId));
             }
             else if (User.IsInRole("Student"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
                 if (student == null)
                 {
                     ViewBag.Exams = Array.Empty<Exam>();
                     return View(new List<ResultViewModel>());
                 }
 
+                accessibleChildClassIds.Add(student.AcademicClassId);
                 marksQuery = marksQuery.Where(m =>
                     m.StudentId == student.Id &&
                     m.ExamSubject != null &&
@@ -82,13 +84,10 @@ namespace CampusOne.Controllers
             }
             else
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var parent = await _context.Parents
-                    .Include(p => p.StudentParents)
-                    .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
+                var children = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
+                var childIds = children.Select(c => c.Id).ToList();
+                accessibleChildClassIds = children.Select(c => c.AcademicClassId).Distinct().ToList();
 
-                var childIds = parent?.StudentParents.Select(sp => sp.StudentId).ToList() ?? new List<int>();
                 marksQuery = marksQuery.Where(m =>
                     childIds.Contains(m.StudentId) &&
                     m.ExamSubject != null &&
@@ -100,10 +99,27 @@ namespace CampusOne.Controllers
                 .OrderByDescending(m => m.UpdatedAt)
                 .ToListAsync();
 
-            ViewBag.Exams = await _context.Exams
+            if (User.IsInRole("Teacher"))
+            {
+                marks = teacherScope == null
+                    ? new List<Mark>()
+                    : marks.Where(m =>
+                        m.ExamSubject?.Exam != null &&
+                        m.Student != null &&
+                        teacherScope.CoversExamSubject(m.ExamSubject.Exam.AcademicClassId, m.Student.SectionId, m.ExamSubject.SubjectId))
+                    .ToList();
+            }
+
+            var allExams = await _context.Exams
                 .Include(e => e.AcademicClass)
                 .OrderByDescending(e => e.StartDate)
                 .ToListAsync();
+
+            ViewBag.Exams = User.IsInRole("Admin")
+                ? allExams
+                : User.IsInRole("Teacher")
+                    ? (teacherScope == null ? new List<Exam>() : allExams.Where(e => teacherScope.ClassIds.Contains(e.AcademicClassId)).ToList())
+                    : allExams.Where(e => e.AreResultsPublished && accessibleChildClassIds.Contains(e.AcademicClassId)).ToList();
             ViewBag.SelectedExamId = examId;
 
             var model = marks.Select(m =>
@@ -147,20 +163,20 @@ namespace CampusOne.Controllers
                 .ToListAsync();
 
             var allowedSubjectIds = new List<int>();
-            Teacher? currentTeacher = null;
+            TeacherScope? scope = null;
             if (!isAdmin)
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                currentTeacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-                if (currentTeacher != null)
+                scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope != null)
                 {
-                    allowedSubjectIds = await _context.TeacherAssignments
-                        .Where(ta => ta.TeacherId == currentTeacher.Id)
-                        .Select(ta => ta.SubjectId)
-                        .Union(_context.Timetables.Where(t => t.TeacherId == currentTeacher.Id).Select(t => t.SubjectId))
-                        .Distinct()
-                        .ToListAsync();
+                    allowedSubjectIds = scope.SubjectScopes.Select(s => s.SubjectId).Distinct().ToList();
+                    exams = exams
+                        .Where(e => e.ExamSubjects.Any(es => scope.CoversExamSubject(e.AcademicClassId, e.SectionId, es.SubjectId)))
+                        .ToList();
+                }
+                else
+                {
+                    exams = new List<Exam>();
                 }
             }
 
@@ -179,7 +195,8 @@ namespace CampusOne.Controllers
                     .Include(es => es.Subject)
                     .FirstOrDefaultAsync(es => es.Id == examSubjectId.Value);
 
-                if (chosenExamSubject != null && !isAdmin && !allowedSubjectIds.Contains(chosenExamSubject.SubjectId))
+                if (chosenExamSubject?.Exam != null && !isAdmin &&
+                    (scope == null || !scope.CoversExamSubject(chosenExamSubject.Exam.AcademicClassId, chosenExamSubject.Exam.SectionId, chosenExamSubject.SubjectId)))
                 {
                     return Forbid();
                 }
@@ -220,26 +237,12 @@ namespace CampusOne.Controllers
                     studentsQuery = studentsQuery.Where(s => s.SectionId == exam.SectionId.Value);
                 }
 
-                // If non-admin teacher has section-specific assignments for this subject, restrict to those sections
-                if (!isAdmin && currentTeacher != null)
+                // Restrict non-admin teacher to their exact assigned sections for this class and subject
+                if (!isAdmin && scope != null)
                 {
-                    var taSections = await _context.TeacherAssignments
-                        .Where(ta => ta.TeacherId == currentTeacher.Id &&
-                                     ta.AcademicClassId == exam.AcademicClassId &&
-                                     ta.SubjectId == chosenExamSubject.SubjectId)
-                        .Select(ta => ta.SectionId)
-                        .ToListAsync();
-                    var ttSections = await _context.Timetables
-                        .Where(t => t.TeacherId == currentTeacher.Id &&
-                                    t.AcademicClassId == exam.AcademicClassId &&
-                                    t.SubjectId == chosenExamSubject.SubjectId)
-                        .Select(t => (int?)t.SectionId)
-                        .ToListAsync();
-
-                    var combined = taSections.Concat(ttSections).ToList();
-                    if (combined.Any() && !combined.Any(secId => secId == null))
+                    var (allowAllSecs, allowedSecIds) = scope.GetSubjectSectionAccess(exam.AcademicClassId, chosenExamSubject.SubjectId);
+                    if (!allowAllSecs)
                     {
-                        var allowedSecIds = combined.Where(s => s.HasValue).Select(s => s!.Value).Distinct().ToList();
                         studentsQuery = studentsQuery.Where(s => s.SectionId.HasValue && allowedSecIds.Contains(s.SectionId.Value));
                     }
                 }
@@ -291,23 +294,28 @@ namespace CampusOne.Controllers
                 .Include(es => es.Exam)
                 .FirstOrDefaultAsync(es => es.Id == examSubjectId && es.ExamId == examId);
 
-            if (examSubject == null) return NotFound();
+            if (examSubject?.Exam == null) return NotFound();
 
-            if (!User.IsInRole("Admin"))
+            var isAdmin = User.IsInRole("Admin");
+            TeacherScope? scope = null;
+            if (!isAdmin)
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-                var assigned = teacher != null && (
-                    await _context.TeacherAssignments.AnyAsync(ta => ta.TeacherId == teacher.Id && ta.SubjectId == examSubject.SubjectId) ||
-                    await _context.Timetables.AnyAsync(t => t.TeacherId == teacher.Id && t.SubjectId == examSubject.SubjectId));
-
-                if (!assigned) return Forbid();
+                scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null || !scope.CoversExamSubject(examSubject.Exam.AcademicClassId, examSubject.Exam.SectionId, examSubject.SubjectId))
+                {
+                    return Forbid();
+                }
             }
 
-            if (studentIds.Length != obtainedMarks.Length)
+            if (studentIds == null || obtainedMarks == null || studentIds.Length == 0 || studentIds.Length != obtainedMarks.Length)
             {
                 TempData["ErrorMessage"] = "Invalid marks submission payload.";
+                return RedirectToAction(nameof(EnterMarks), new { examId, examSubjectId });
+            }
+
+            if (studentIds.Distinct().Count() != studentIds.Length)
+            {
+                TempData["ErrorMessage"] = "Duplicate student entries are not allowed.";
                 return RedirectToAction(nameof(EnterMarks), new { examId, examSubjectId });
             }
 
@@ -320,21 +328,38 @@ namespace CampusOne.Controllers
                 }
             }
 
-            // Ensure no out-of-class / out-of-group student IDs are saved for this exam subject
-            var exam = examSubject.Exam!;
+            // Ensure every submitted student ID belongs to the exam class/group/section AND the teacher's allowed sections
+            var exam = examSubject.Exam;
             var mappedGroupIds = await _context.AcademicGroupSubjects
                 .Where(gs => gs.SubjectId == examSubject.SubjectId)
                 .Select(gs => gs.AcademicGroupId)
                 .ToListAsync();
-            var validStudentIds = await _context.Students
+
+            var studentQuery = _context.Students
                 .Where(s => s.IsActive &&
                             s.AcademicClassId == exam.AcademicClassId &&
                             studentIds.Contains(s.Id) &&
                             (!exam.AcademicGroupId.HasValue || s.AcademicGroupId == exam.AcademicGroupId.Value) &&
                             (!exam.SectionId.HasValue || s.SectionId == exam.SectionId.Value) &&
-                            (mappedGroupIds.Count == 0 || !s.AcademicGroupId.HasValue || mappedGroupIds.Contains(s.AcademicGroupId.Value)))
+                            (mappedGroupIds.Count == 0 || !s.AcademicGroupId.HasValue || mappedGroupIds.Contains(s.AcademicGroupId.Value)));
+
+            if (!isAdmin && scope != null)
+            {
+                var (allowAllSecs, allowedSecIds) = scope.GetSubjectSectionAccess(exam.AcademicClassId, examSubject.SubjectId);
+                if (!allowAllSecs)
+                {
+                    studentQuery = studentQuery.Where(s => s.SectionId.HasValue && allowedSecIds.Contains(s.SectionId.Value));
+                }
+            }
+
+            var validStudentIds = await studentQuery
                 .Select(s => s.Id)
                 .ToHashSetAsync();
+
+            if (validStudentIds.Count != studentIds.Length)
+            {
+                return Forbid();
+            }
 
             var currentUserId = _userManager.GetUserId(User);
             var targetStatus = exam.AreResultsPublished
@@ -474,26 +499,21 @@ namespace CampusOne.Controllers
             }
             else if (isTeacher)
             {
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-                var allowed = teacher != null && (
-                    await _context.Sections.AnyAsync(s => s.ClassTeacherId == teacher.Id && s.Id == student.SectionId) ||
-                    await _context.TeacherAssignments.AnyAsync(ta => ta.TeacherId == teacher.Id && ta.AcademicClassId == student.AcademicClassId) ||
-                    await _context.Timetables.AnyAsync(t => t.TeacherId == teacher.Id && t.AcademicClassId == student.AcademicClassId));
-                if (!allowed) return Forbid();
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null || !scope.CoversStudent(student))
+                {
+                    return Forbid();
+                }
             }
             else if (User.IsInRole("Student"))
             {
-                var isOwnStudent = (!string.IsNullOrEmpty(student.UserId) && student.UserId == userId) ||
-                    (!string.IsNullOrEmpty(email) && string.Equals(student.Email, email, StringComparison.OrdinalIgnoreCase));
-                if (!isOwnStudent) return Forbid();
+                var currentStudent = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
+                if (currentStudent == null || currentStudent.Id != student.Id) return Forbid();
             }
             else
             {
-                var ownsChild = student.StudentParents.Any(sp =>
-                    sp.Parent != null &&
-                    ((!string.IsNullOrEmpty(sp.Parent.UserId) && sp.Parent.UserId == userId) ||
-                     (!string.IsNullOrEmpty(email) && string.Equals(sp.Parent.Email, email, StringComparison.OrdinalIgnoreCase))));
-                if (!ownsChild) return Forbid();
+                var children = await _portalResolver.ResolveAccessibleStudentIdsAsync(User, activeOnly: true);
+                if (!children.Contains(student.Id)) return Forbid();
             }
 
             var marksQuery = _context.Marks

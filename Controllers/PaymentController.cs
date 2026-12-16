@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Security.Cryptography;
+using System.Text;
 using CampusOne.Data;
 using CampusOne.Interfaces;
 using CampusOne.Models;
@@ -15,17 +16,20 @@ namespace CampusOne.Controllers
     {
         private readonly IPaymentService _paymentService;
         private readonly INotificationService _notificationService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public PaymentController(
             IPaymentService paymentService,
             INotificationService notificationService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _paymentService = paymentService;
             _notificationService = notificationService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
@@ -148,7 +152,7 @@ namespace CampusOne.Controllers
             }
 
             var reference = string.IsNullOrWhiteSpace(model.TransactionReference)
-                ? $"REF-{DateTime.UtcNow:yyyyMMddHHmmss}-{Random.Shared.Next(100, 999)}"
+                ? $"REF-{DateTime.UtcNow:yyyyMMddHHmmss}-{RandomNumberGenerator.GetInt32(100, 1000)}"
                 : model.TransactionReference.Trim();
 
             var payment = new Payment
@@ -344,25 +348,8 @@ namespace CampusOne.Controllers
             }).ToList();
         }
 
-        private async Task<List<int>> GetAccessibleStudentIdsAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-
-            if (User.IsInRole("Student"))
-            {
-                return await _context.Students
-                    .Where(s => s.UserId == userId || (email != null && s.Email == email))
-                    .Select(s => s.Id)
-                    .ToListAsync();
-            }
-
-            var parent = await _context.Parents
-                .Include(p => p.StudentParents)
-                .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-
-            return parent?.StudentParents.Select(sp => sp.StudentId).ToList() ?? new List<int>();
-        }
+        private Task<List<int>> GetAccessibleStudentIdsAsync()
+            => _portalResolver.ResolveAccessibleStudentIdsAsync(User, activeOnly: false);
 
         private static string Csv(string? input)
         {

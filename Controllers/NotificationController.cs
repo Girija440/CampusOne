@@ -114,7 +114,8 @@ namespace CampusOne.Controllers
             });
         }
 
-        [HttpGet]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Open(int id)
         {
             var userId = _userManager.GetUserId(User);

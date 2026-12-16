@@ -14,17 +14,20 @@ namespace CampusOne.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IAcademicService _academicService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
 
         public ParentController(
             ApplicationDbContext context,
             IAcademicService academicService,
+            IPortalUserResolver portalResolver,
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager)
         {
             _context = context;
             _academicService = academicService;
+            _portalResolver = portalResolver;
             _userManager = userManager;
             _roleManager = roleManager;
         }
@@ -100,6 +103,30 @@ namespace CampusOne.Controllers
                         ViewBag.Students = await _context.Students.Include(s => s.AcademicClass).OrderBy(s => s.FirstName).ToListAsync();
                         return View(model);
                     }
+
+                    var alreadyLinkedToAnotherParent = await _context.Parents.AnyAsync(p => p.UserId == existingUser.Id);
+                    if (alreadyLinkedToAnotherParent)
+                    {
+                        ModelState.AddModelError(nameof(model.Email), "This user account is already linked to another parent profile.");
+                        ViewBag.Students = await _context.Students.Include(s => s.AcademicClass).OrderBy(s => s.FirstName).ToListAsync();
+                        return View(model);
+                    }
+
+                    if (!await _userManager.IsInRoleAsync(existingUser, "Parent"))
+                    {
+                        if (!await _roleManager.RoleExistsAsync("Parent"))
+                        {
+                            await _roleManager.CreateAsync(new IdentityRole("Parent"));
+                        }
+                        await _userManager.AddToRoleAsync(existingUser, "Parent");
+                    }
+
+                    if (!existingUser.EmailConfirmed)
+                    {
+                        existingUser.EmailConfirmed = true;
+                        await _userManager.UpdateAsync(existingUser);
+                    }
+
                     linkedUserId = existingUser.Id;
                 }
                 else if (wantsLogin)
@@ -248,6 +275,14 @@ namespace CampusOne.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> LinkStudent(int parentId, int studentId, string relationship, bool isPrimaryGuardian)
         {
+            var parentExists = await _context.Parents.AnyAsync(p => p.Id == parentId);
+            var studentExists = await _context.Students.AnyAsync(s => s.Id == studentId);
+            if (!parentExists || !studentExists)
+            {
+                TempData["ErrorMessage"] = "Selected parent or student record was not found.";
+                return RedirectToAction(nameof(Index));
+            }
+
             var exists = await _context.StudentParents
                 .AnyAsync(sp => sp.ParentId == parentId && sp.StudentId == studentId);
 
@@ -287,25 +322,142 @@ namespace CampusOne.Controllers
             return RedirectToAction(nameof(Details), new { id = parentId });
         }
 
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LinkUserAccount(int parentId, string userEmail)
+        {
+            var parent = await _context.Parents.FindAsync(parentId);
+            if (parent == null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(parent.UserId))
+            {
+                TempData["ErrorMessage"] = "This parent profile is already linked to an account.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            if (string.IsNullOrWhiteSpace(userEmail))
+            {
+                TempData["ErrorMessage"] = "Please enter the registered user email address to link.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            var targetUser = await _userManager.FindByEmailAsync(userEmail.Trim());
+            if (targetUser == null || !targetUser.IsActive)
+            {
+                TempData["ErrorMessage"] = "No active Identity user was found with that email address.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            if (await _context.Parents.AnyAsync(p => p.UserId == targetUser.Id && p.Id != parentId))
+            {
+                TempData["ErrorMessage"] = "That user account is already linked to a different parent profile.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            if (!await _userManager.IsInRoleAsync(targetUser, "Parent"))
+            {
+                if (!await _roleManager.RoleExistsAsync("Parent"))
+                {
+                    await _roleManager.CreateAsync(new IdentityRole("Parent"));
+                }
+                var addRoleRes = await _userManager.AddToRoleAsync(targetUser, "Parent");
+                if (!addRoleRes.Succeeded)
+                {
+                    TempData["ErrorMessage"] = "Unable to assign the Parent role to this user.";
+                    return RedirectToAction(nameof(Details), new { id = parentId });
+                }
+            }
+
+            if (!targetUser.EmailConfirmed)
+            {
+                targetUser.EmailConfirmed = true;
+                await _userManager.UpdateAsync(targetUser);
+            }
+
+            parent.UserId = targetUser.Id;
+            if (string.IsNullOrWhiteSpace(parent.Email))
+            {
+                parent.Email = targetUser.Email;
+            }
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"Securely linked parent profile to '{targetUser.Email}'.";
+            return RedirectToAction(nameof(Details), new { id = parentId });
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateParentLogin(int parentId, string email, string temporaryPassword)
+        {
+            var parent = await _context.Parents.FindAsync(parentId);
+            if (parent == null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(parent.UserId))
+            {
+                TempData["ErrorMessage"] = "This parent profile already has a linked login account.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            var trimmedEmail = (email ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(trimmedEmail) || string.IsNullOrWhiteSpace(temporaryPassword))
+            {
+                TempData["ErrorMessage"] = "Email and temporary password are required to provision a parent login.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            if (await _userManager.FindByEmailAsync(trimmedEmail) != null)
+            {
+                TempData["ErrorMessage"] = "An account with this email already exists. Use 'Link Existing Account' instead.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            var user = new ApplicationUser
+            {
+                UserName = trimmedEmail,
+                Email = trimmedEmail,
+                FullName = parent.FullName,
+                PhoneNumber = parent.Mobile,
+                IsActive = true,
+                EmailConfirmed = true,
+                MustChangePassword = true,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var createRes = await _userManager.CreateAsync(user, temporaryPassword);
+            if (!createRes.Succeeded)
+            {
+                TempData["ErrorMessage"] = string.Join(" ", createRes.Errors.Select(e => e.Description));
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            if (!await _roleManager.RoleExistsAsync("Parent"))
+            {
+                await _roleManager.CreateAsync(new IdentityRole("Parent"));
+            }
+
+            var roleRes = await _userManager.AddToRoleAsync(user, "Parent");
+            if (!roleRes.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                TempData["ErrorMessage"] = "Unable to assign Parent role.";
+                return RedirectToAction(nameof(Details), new { id = parentId });
+            }
+
+            parent.UserId = user.Id;
+            parent.Email = trimmedEmail;
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"Provisioned login account for '{trimmedEmail}'. Temporary password change is required on first sign-in.";
+            return RedirectToAction(nameof(Details), new { id = parentId });
+        }
+
         [Authorize(Roles = "Parent")]
         [HttpGet]
         public async Task<IActionResult> MyChildren()
         {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-
-            var parent = await _context.Parents
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                        .ThenInclude(s => s!.AcademicClass)
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                        .ThenInclude(s => s!.AcademicGroup)
-                .Include(p => p.StudentParents)
-                    .ThenInclude(sp => sp.Student)
-                        .ThenInclude(s => s!.Section)
-                            .ThenInclude(sec => sec!.ClassTeacher)
-                .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
+            var parent = await _portalResolver.ResolveParentAsync(User, includeChildren: true, activeParentOnly: true);
 
             if (parent == null)
             {

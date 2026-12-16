@@ -13,17 +13,20 @@ namespace CampusOne.Controllers
     public class TeacherController : Controller
     {
         private readonly ITeacherService _teacherService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
 
         public TeacherController(
             ITeacherService teacherService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager)
         {
             _teacherService = teacherService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
             _roleManager = roleManager;
@@ -452,12 +455,10 @@ namespace CampusOne.Controllers
         [HttpGet]
         public async Task<IActionResult> MyClasses()
         {
-            var userId = _userManager.GetUserId(User);
-            var userEmail = User.Identity?.Name;
-            var teacher = await _context.Teachers
-                .FirstOrDefaultAsync(t => t.UserId == userId || t.Email == userEmail);
+            var teacher = await _portalResolver.ResolveTeacherAsync(User, activeOnly: true);
+            var scope = teacher == null ? null : await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
 
-            if (teacher == null)
+            if (teacher == null || scope == null)
             {
                 ViewBag.ClassTeacherSections = Array.Empty<Section>();
                 ViewBag.ClassStudents = Array.Empty<Student>();
@@ -484,33 +485,19 @@ namespace CampusOne.Controllers
                 .ThenBy(a => a.Subject!.Name)
                 .ToListAsync();
 
-            var ttPairs = await _context.Timetables
-                .Where(t => t.TeacherId == teacher.Id)
-                .Select(t => new { t.AcademicClassId, t.SectionId })
-                .ToListAsync();
-
-            var scopePairs = new HashSet<(int ClassId, int? SectionId)>();
-            foreach (var sec in classTeacherSections)
-                scopePairs.Add((sec.AcademicClassId, sec.Id));
-            foreach (var a in assignments)
-                scopePairs.Add((a.AcademicClassId, a.SectionId));
-            foreach (var tt in ttPairs)
-                scopePairs.Add((tt.AcademicClassId, tt.SectionId));
-
-            var classIds = scopePairs.Select(p => p.ClassId).Distinct().ToList();
             var candidateStudents = await _context.Students
                 .Include(s => s.AcademicClass)
                 .Include(s => s.AcademicGroup)
                 .Include(s => s.Section)
                     .ThenInclude(sec => sec!.ClassTeacher)
-                .Where(s => s.IsActive && classIds.Contains(s.AcademicClassId))
+                .Where(s => s.IsActive && scope.ClassIds.Contains(s.AcademicClassId))
                 .OrderBy(s => s.AcademicClass!.DisplayOrder)
                 .ThenBy(s => s.Section!.Name)
                 .ThenBy(s => s.FirstName)
                 .ToListAsync();
 
             var visibleStudents = candidateStudents
-                .Where(s => scopePairs.Contains((s.AcademicClassId, null)) || scopePairs.Contains((s.AcademicClassId, s.SectionId)))
+                .Where(scope.CoversStudent)
                 .ToList();
 
             ViewBag.Teacher = teacher;

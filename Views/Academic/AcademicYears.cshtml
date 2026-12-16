@@ -89,7 +89,7 @@
                                             <button type="submit" class="btn btn-outline btn-sm">Set Current</button>
                                         </form>
                                     }
-                                    <form asp-action="DeleteAcademicYear" method="post" onsubmit="return confirm('Delete this academic year?');">
+                                    <form asp-action="DeleteAcademicYear" method="post" data-confirm="Delete this academic year?">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@yr.Id" />
                                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>

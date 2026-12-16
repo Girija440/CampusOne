@@ -196,7 +196,7 @@
                                     @if (isAdmin && item.EventId.HasValue)
                                     {
                                         <a asp-action="Edit" asp-route-id="@item.EventId.Value" class="btn btn-outline btn-sm">Edit</a>
-                                        <form asp-action="Delete" method="post" onsubmit="return confirm('Delete this calendar event?');">
+                                        <form asp-action="Delete" method="post" data-confirm="Delete this calendar event?">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.EventId.Value" />
                                             <button type="submit" class="btn btn-danger btn-sm">Delete</button>

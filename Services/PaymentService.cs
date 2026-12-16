@@ -54,10 +54,16 @@ namespace CampusOne.Services
                 .FirstOrDefaultAsync(sf => sf.Id == payment.StudentFeeId);
 
             if (studentFee == null)
+            {
+                await transaction.RollbackAsync();
                 return false;
+            }
 
             if (payment.Amount > studentFee.BalanceAmount)
+            {
+                await transaction.RollbackAsync();
                 return false;
+            }
 
             // Only completed/confirmed payments should update the fee balance or receive an official receipt number.
             if (!string.Equals(

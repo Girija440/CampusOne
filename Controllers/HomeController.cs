@@ -4,16 +4,17 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CampusOne.Controllers
 {
+    [Authorize]
     public class HomeController : Controller
     {
         public IActionResult Index()
         {
-            return View();
+            return RedirectToAction("Index", "Dashboard");
         }
 
         public IActionResult Privacy()
         {
-            return View();
+            return RedirectToAction("Index", "Dashboard");
         }
 
         [AllowAnonymous]

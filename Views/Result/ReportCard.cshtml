@@ -15,7 +15,7 @@
             <p>@(student != null ? $"{student.FirstName} {student.LastName} ({student.AdmissionNumber})" : "Academic Report Card")</p>
         </div>
         <div class="quick-actions-grid" style="margin-top: 0;">
-            <button type="button" class="btn btn-primary" onclick="window.print();">
+            <button type="button" class="btn btn-primary" data-print>
                 <span class="co-icon" style="--icon-url: url('/Icons/print.svg');" aria-hidden="true"></span>
                 <span>Print Report Card</span>
             </button>
@@ -39,7 +39,7 @@
                     <span>Standard / Stream / Section</span>
                     <strong>
                         @(student.AcademicClass?.Name ?? "-")
-                        @(student.AcademicGroup != null ? $" – {student.AcademicGroup.Name}" : "")
+                        @(student.AcademicGroup != null ? $" ï¿½ {student.AcademicGroup.Name}" : "")
                         / @(student.Section?.Name ?? "-")
                     </strong>
                 </div>

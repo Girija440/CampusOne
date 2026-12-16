@@ -126,7 +126,7 @@
                                         <input type="hidden" name="id" value="@c.Id" />
                                         <button type="submit" class="btn btn-outline btn-sm">@(c.IsActive ? "Deactivate" : "Activate")</button>
                                     </form>
-                                    <form asp-action="DeleteClass" method="post" onsubmit="return confirm('Delete standard @c.Name?');">
+                                    <form asp-action="DeleteClass" method="post" data-confirm="Delete standard @c.Name?">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@c.Id" />
                                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>

@@ -394,8 +394,28 @@ namespace CampusOne.Services
             var trimmedIdentifier = (identifier ?? string.Empty).Trim();
             if (trimmedIdentifier.Length > 150) trimmedIdentifier = trimmedIdentifier[..150];
 
-            var ipKey = $"fp-req-ip:{NormalizeIp(ipAddress)}";
+            var normalizedIp = NormalizeIp(ipAddress);
+            var ipKey = $"fp-req-ip:{normalizedIp}";
             var withinRateLimit = TryConsumeRateLimit(ipKey, MaxForgotRequestsPerIpWindow, TimeSpan.FromMinutes(15));
+
+            if (!withinRateLimit)
+            {
+                if (TryConsumeRateLimit($"fp-req-audit:{normalizedIp}", 1, TimeSpan.FromMinutes(15)))
+                {
+                    await WriteAuditAsync(
+                        null,
+                        null,
+                        null,
+                        "ResetRequested",
+                        "RateLimited",
+                        "Password reset requests throttled by IP rate limit",
+                        ipAddress,
+                        nowUtc,
+                        cancellationToken);
+                }
+
+                return true;
+            }
 
             var user = await FindUserByEmailOrStudentIdAsync(trimmedIdentifier, cancellationToken);
             if (user == null || !user.IsActive)
@@ -406,23 +426,8 @@ namespace CampusOne.Services
                     null,
                     null,
                     "ResetRequested",
-                    withinRateLimit ? "Unmatched" : "RateLimited",
+                    "Unmatched",
                     "Reset request submitted for unknown or inactive identifier",
-                    ipAddress,
-                    nowUtc,
-                    cancellationToken);
-                return true;
-            }
-
-            if (!withinRateLimit)
-            {
-                await WriteAuditAsync(
-                    user.Id,
-                    null,
-                    null,
-                    "ResetRequested",
-                    "RateLimited",
-                    "Password reset request exceeded IP rate limit",
                     ipAddress,
                     nowUtc,
                     cancellationToken);
@@ -915,16 +920,19 @@ namespace CampusOne.Services
 
             if (!ipOk || !idOk)
             {
-                await WriteAuditAsync(
-                    null,
-                    null,
-                    null,
-                    "VerificationBlocked",
-                    "RateLimited",
-                    "Password reset code verification rate limit exceeded",
-                    ipAddress,
-                    nowUtc,
-                    cancellationToken);
+                if (TryConsumeRateLimit($"fp-ver-audit:{ipNorm}", 1, TimeSpan.FromMinutes(15)))
+                {
+                    await WriteAuditAsync(
+                        null,
+                        null,
+                        null,
+                        "VerificationBlocked",
+                        "RateLimited",
+                        "Password reset code verification rate limit exceeded",
+                        ipAddress,
+                        nowUtc,
+                        cancellationToken);
+                }
 
                 return new AdminResetVerificationResult
                 {
@@ -1081,6 +1089,9 @@ namespace CampusOne.Services
                 await _userManager.UpdateAsync(user);
             }
 
+            await _userManager.SetLockoutEndDateAsync(user, null);
+            await _userManager.ResetAccessFailedCountAsync(user);
+
             activeCode.IsUsed = true;
             activeCode.UsedAtUtc = nowUtc;
 
@@ -1123,6 +1134,7 @@ namespace CampusOne.Services
             var entry = _cache.GetOrCreate(cacheKey, ce =>
             {
                 ce.AbsoluteExpirationRelativeToNow = window;
+                ce.Size = 1;
                 return new RateWindowState { WindowStart = now, Count = 0 };
             })!;
 
@@ -1142,6 +1154,125 @@ namespace CampusOne.Services
                 entry.Count++;
                 return true;
             }
+        }
+
+        public async Task<AdminResetActionResult> SetTemporaryPasswordAsync(
+            string targetUserId,
+            string adminUserId,
+            string temporaryPassword,
+            string? ipAddress,
+            CancellationToken cancellationToken = default)
+        {
+            var user = await _userManager.FindByIdAsync(targetUserId);
+            if (user == null)
+            {
+                return new AdminResetActionResult { Succeeded = false, Message = "User account was not found." };
+            }
+
+            if (!user.IsActive)
+            {
+                return new AdminResetActionResult { Succeeded = false, Message = "Cannot set a temporary password for an inactive account." };
+            }
+
+            if (string.IsNullOrWhiteSpace(temporaryPassword) || temporaryPassword.Length < 8)
+            {
+                return new AdminResetActionResult
+                {
+                    Succeeded = false,
+                    Message = "Temporary password must be at least 8 characters long and meet password complexity rules."
+                };
+            }
+
+            foreach (var validator in _userManager.PasswordValidators)
+            {
+                var valRes = await validator.ValidateAsync(_userManager, user, temporaryPassword);
+                if (!valRes.Succeeded)
+                {
+                    return new AdminResetActionResult
+                    {
+                        Succeeded = false,
+                        Message = string.Join(" ", valRes.Errors.Select(e => e.Description))
+                    };
+                }
+            }
+
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var resetRes = await _userManager.ResetPasswordAsync(user, token, temporaryPassword);
+            if (!resetRes.Succeeded)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new AdminResetActionResult
+                {
+                    Succeeded = false,
+                    Message = string.Join(" ", resetRes.Errors.Select(e => e.Description))
+                };
+            }
+
+            user.MustChangePassword = true;
+            var updateRes = await _userManager.UpdateAsync(user);
+            if (!updateRes.Succeeded)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new AdminResetActionResult { Succeeded = false, Message = "Unable to update account password flag." };
+            }
+
+            await _userManager.SetLockoutEndDateAsync(user, null);
+            await _userManager.ResetAccessFailedCountAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
+
+            // Revoke any outstanding active reset codes when admin sets a temporary password
+            var activeCodes = await _context.PasswordResetCodes
+                .Where(c => c.TargetUserId == user.Id && !c.IsUsed && !c.IsRevoked)
+                .ToListAsync(cancellationToken);
+            foreach (var c in activeCodes)
+            {
+                c.IsRevoked = true;
+                c.RevokedAtUtc = nowUtc;
+            }
+
+            await WriteAuditAsync(
+                user.Id,
+                adminUserId,
+                null,
+                "TemporaryPasswordSet",
+                "Success",
+                "Administrator set a forced-change temporary password",
+                ipAddress,
+                nowUtc,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+            _logger.LogInformation("Admin {AdminUserId} set temporary password for {TargetUserId}.", adminUserId, user.Id);
+
+            return new AdminResetActionResult
+            {
+                Succeeded = true,
+                Message = $"Temporary password set for '{user.Email}'. User must change it on next sign-in."
+            };
+        }
+
+        public async Task RecordAdminSecurityEventAsync(
+            string targetUserId,
+            string adminUserId,
+            string action,
+            string status,
+            string notes,
+            string? ipAddress,
+            CancellationToken cancellationToken = default)
+        {
+            await WriteAuditAsync(
+                targetUserId,
+                adminUserId,
+                null,
+                action,
+                status,
+                notes,
+                ipAddress,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken);
         }
 
         private async Task WriteAuditAsync(

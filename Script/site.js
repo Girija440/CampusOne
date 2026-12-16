@@ -302,9 +302,15 @@
         }
 
         items.forEach(item => {
-            const anchor = document.createElement("a");
-            anchor.href = item.openUrl || "/Notification";
-            anchor.className = "notif-dropdown-item" + (item.isRead ? "" : " unread");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.notifOpen = item.openUrl || "";
+            btn.className = "notif-dropdown-item" + (item.isRead ? "" : " unread");
+            btn.style.width = "100%";
+            btn.style.textAlign = "left";
+            btn.style.background = "transparent";
+            btn.style.border = "0";
+            btn.style.cursor = "pointer";
 
             const titleEl = document.createElement("div");
             titleEl.className = "notif-dropdown-title";
@@ -318,10 +324,10 @@
             timeEl.className = "notif-dropdown-time";
             timeEl.textContent = (item.createdAt || "") + " • " + (item.isRead ? "Read" : "Unread");
 
-            anchor.appendChild(titleEl);
-            anchor.appendChild(msgEl);
-            anchor.appendChild(timeEl);
-            headerNotifList.appendChild(anchor);
+            btn.appendChild(titleEl);
+            btn.appendChild(msgEl);
+            btn.appendChild(timeEl);
+            headerNotifList.appendChild(btn);
         });
     }
 
@@ -341,10 +347,15 @@
         }
 
         items.slice(0, 5).forEach(item => {
-            const row = document.createElement("a");
-            row.href = item.openUrl || "/Notification";
+            const row = document.createElement("button");
+            row.type = "button";
+            row.dataset.notifOpen = item.openUrl || "";
             row.className = "activity-item";
-            row.style.textDecoration = "none";
+            row.style.width = "100%";
+            row.style.textAlign = "left";
+            row.style.background = "transparent";
+            row.style.border = "0";
+            row.style.cursor = "pointer";
 
             const dot = document.createElement("span");
             dot.className = "activity-dot";
@@ -368,6 +379,50 @@
             dashFeed.appendChild(row);
         });
     }
+
+    document.addEventListener("submit", function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const msg = form.getAttribute("data-confirm");
+        if (msg && !window.confirm(msg)) {
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener("click", function (e) {
+        const printBtn = e.target.closest("[data-print]");
+        if (printBtn) {
+            e.preventDefault();
+            window.print();
+            return;
+        }
+
+        const notifBtn = e.target.closest("[data-notif-open]");
+        if (!notifBtn) return;
+
+        const openUrl = notifBtn.getAttribute("data-notif-open");
+        if (!openUrl || !openUrl.startsWith("/")) {
+            window.location.href = "/Notification";
+            return;
+        }
+
+        const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+        if (!tokenInput || !tokenInput.value) {
+            window.location.href = "/Notification";
+            return;
+        }
+
+        const postForm = document.createElement("form");
+        postForm.method = "POST";
+        postForm.action = openUrl;
+        const tokenField = document.createElement("input");
+        tokenField.type = "hidden";
+        tokenField.name = "__RequestVerificationToken";
+        tokenField.value = tokenInput.value;
+        postForm.appendChild(tokenField);
+        document.body.appendChild(postForm);
+        postForm.submit();
+    });
 
     async function pollNotifications() {
         if (!headerNotifBadge && !headerNotifList) return;

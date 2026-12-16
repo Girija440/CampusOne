@@ -38,6 +38,9 @@ namespace CampusOne.Services
 
             List<int> allowedClassIds = new();
             List<int> allowedStudentIds = new();
+            HashSet<(int ClassId, int? SectionId)> teacherSectionPairs = new();
+            HashSet<(int ClassId, int? GroupId, int? SectionId)> teacherGroupPairs = new();
+            HashSet<(int ClassId, int? SectionId, int SubjectId)> teacherSubjectScopes = new();
             int? teacherId = null;
 
             if (role == "Admin")
@@ -56,7 +59,9 @@ namespace CampusOne.Services
             }
             else if (role == "Teacher")
             {
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || (email != null && t.Email == email));
+                var teacher = string.IsNullOrWhiteSpace(userId)
+                    ? null
+                    : await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId && t.IsActive);
                 teacherId = teacher?.Id;
                 vm.ScopeDescription = teacher != null
                     ? $"Teaching analytics for {teacher.FullName} ({teacher.EmployeeNumber})."
@@ -64,13 +69,39 @@ namespace CampusOne.Services
 
                 if (teacher != null)
                 {
-                    allowedClassIds = await _context.TeacherAssignments
-                        .Where(ta => ta.TeacherId == teacher.Id)
-                        .Select(ta => ta.AcademicClassId)
-                        .Union(_context.Timetables.Where(t => t.TeacherId == teacher.Id).Select(t => t.AcademicClassId))
-                        .Union(_context.Sections.Where(s => s.ClassTeacherId == teacher.Id).Select(s => s.AcademicClassId))
-                        .Distinct()
+                    var ctSecs = await _context.Sections
+                        .Where(s => s.ClassTeacherId == teacher.Id && s.IsActive)
+                        .Select(s => new { s.AcademicClassId, s.AcademicGroupId, s.Id })
                         .ToListAsync();
+                    foreach (var sec in ctSecs)
+                    {
+                        teacherSectionPairs.Add((sec.AcademicClassId, sec.Id));
+                        teacherGroupPairs.Add((sec.AcademicClassId, sec.AcademicGroupId, sec.Id));
+                    }
+
+                    var tas = await _context.TeacherAssignments
+                        .Where(ta => ta.TeacherId == teacher.Id)
+                        .Select(ta => new { ta.AcademicClassId, ta.AcademicGroupId, ta.SectionId, ta.SubjectId })
+                        .ToListAsync();
+                    foreach (var ta in tas)
+                    {
+                        teacherSectionPairs.Add((ta.AcademicClassId, ta.SectionId));
+                        teacherGroupPairs.Add((ta.AcademicClassId, ta.AcademicGroupId, ta.SectionId));
+                        teacherSubjectScopes.Add((ta.AcademicClassId, ta.SectionId, ta.SubjectId));
+                    }
+
+                    var tts = await _context.Timetables
+                        .Where(t => t.TeacherId == teacher.Id)
+                        .Select(t => new { t.AcademicClassId, t.AcademicGroupId, t.SectionId, t.SubjectId })
+                        .ToListAsync();
+                    foreach (var tt in tts)
+                    {
+                        teacherSectionPairs.Add((tt.AcademicClassId, tt.SectionId));
+                        teacherGroupPairs.Add((tt.AcademicClassId, tt.AcademicGroupId, tt.SectionId));
+                        teacherSubjectScopes.Add((tt.AcademicClassId, tt.SectionId, tt.SubjectId));
+                    }
+
+                    allowedClassIds = teacherSectionPairs.Select(p => p.ClassId).Distinct().ToList();
                 }
 
                 studentsQuery = studentsQuery.Where(s => allowedClassIds.Contains(s.AcademicClassId));
@@ -85,10 +116,12 @@ namespace CampusOne.Services
             }
             else if (role == "Student")
             {
-                var student = await _context.Students
-                    .Include(s => s.AcademicClass)
-                    .Include(s => s.Section)
-                    .FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
+                var student = string.IsNullOrWhiteSpace(userId)
+                    ? null
+                    : await _context.Students
+                        .Include(s => s.AcademicClass)
+                        .Include(s => s.Section)
+                        .FirstOrDefaultAsync(s => s.UserId == userId && s.IsActive);
 
                 vm.ScopeDescription = student != null
                     ? $"Personal academic, attendance, assignment, and fee report for {student.FirstName} {student.LastName} ({student.AdmissionNumber})."
@@ -101,10 +134,12 @@ namespace CampusOne.Services
             }
             else
             {
-                var parent = await _context.Parents
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                    .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
+                var parent = string.IsNullOrWhiteSpace(userId)
+                    ? null
+                    : await _context.Parents
+                        .Include(p => p.StudentParents)
+                            .ThenInclude(sp => sp.Student)
+                        .FirstOrDefaultAsync(p => p.UserId == userId && p.IsActive);
 
                 var childrenIds = parent?.StudentParents
                     .Where(sp => sp.Student != null && sp.Student.IsActive)
@@ -124,6 +159,16 @@ namespace CampusOne.Services
             }
 
             var scopedStudents = await studentsQuery.ToListAsync();
+            if (role == "Teacher")
+            {
+                scopedStudents = scopedStudents
+                    .Where(s =>
+                        teacherGroupPairs.Contains((s.AcademicClassId, null, null)) ||
+                        teacherGroupPairs.Contains((s.AcademicClassId, s.AcademicGroupId, null)) ||
+                        (s.SectionId.HasValue && (teacherSectionPairs.Contains((s.AcademicClassId, s.SectionId.Value)) ||
+                            teacherGroupPairs.Contains((s.AcademicClassId, s.AcademicGroupId, s.SectionId.Value)))))
+                    .ToList();
+            }
             var scopedStudentIds = scopedStudents.Select(s => s.Id).ToList();
             vm.TotalStudents = scopedStudents.Count;
 
@@ -145,6 +190,13 @@ namespace CampusOne.Services
                     sectionsQuery = sectionsQuery.Where(s => s.Id == filters.SectionId.Value);
 
                 var scopedSections = await sectionsQuery.ToListAsync();
+                if (role == "Teacher")
+                {
+                    scopedSections = scopedSections
+                        .Where(sec => teacherSectionPairs.Contains((sec.AcademicClassId, null))
+                                      || teacherSectionPairs.Contains((sec.AcademicClassId, sec.Id)))
+                        .ToList();
+                }
 
                 vm.ClassStrengths = scopedStudents
                     .GroupBy(s => new { s.AcademicClassId, Name = s.AcademicClass?.Name ?? "-", Order = s.AcademicClass?.DisplayOrder ?? 99 })
@@ -237,7 +289,20 @@ namespace CampusOne.Services
                 marksQuery = marksQuery.Where(m => teacherSubIds.Contains(m.ExamSubject!.SubjectId));
             }
 
-            var marks = await marksQuery.ToListAsync();
+            var marks = await marksQuery
+                .Include(m => m.Student)
+                .ToListAsync();
+
+            if (role == "Teacher")
+            {
+                marks = marks
+                    .Where(m => m.ExamSubject?.Exam != null && m.Student != null &&
+                        teacherSubjectScopes.Any(ts =>
+                            ts.ClassId == m.ExamSubject.Exam.AcademicClassId &&
+                            ts.SubjectId == m.ExamSubject.SubjectId &&
+                            (!ts.SectionId.HasValue || ts.SectionId == m.Student.SectionId)))
+                    .ToList();
+            }
             vm.ExamMarksCount = marks.Count;
             if (marks.Any())
             {

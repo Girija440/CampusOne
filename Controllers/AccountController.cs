@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CampusOne.Controllers
 {
@@ -19,8 +20,9 @@ namespace CampusOne.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly ApplicationDbContext _context;
-        private readonly IEmailService _emailService;
         private readonly IAdminPasswordResetService _adminPasswordResetService;
+        private readonly IPortalUserResolver _portalResolver;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<AccountController> _logger;
 
         public AccountController(
@@ -28,16 +30,18 @@ namespace CampusOne.Controllers
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager,
             ApplicationDbContext context,
-            IEmailService emailService,
             IAdminPasswordResetService adminPasswordResetService,
+            IPortalUserResolver portalResolver,
+            IMemoryCache cache,
             ILogger<AccountController> logger)
         {
             _signInManager = signInManager;
             _userManager = userManager;
             _roleManager = roleManager;
             _context = context;
-            _emailService = emailService;
             _adminPasswordResetService = adminPasswordResetService;
+            _portalResolver = portalResolver;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -73,6 +77,12 @@ namespace CampusOne.Controllers
 
             if (!ModelState.IsValid)
             {
+                return View(model);
+            }
+
+            if (!TryConsumeIpThrottle("auth-login-ip", maxAttempts: 30, TimeSpan.FromMinutes(15)))
+            {
+                ModelState.AddModelError(string.Empty, "Too many sign-in attempts from this network. Please try again in a few minutes.");
                 return View(model);
             }
 
@@ -152,6 +162,12 @@ namespace CampusOne.Controllers
                 return View(model);
             }
 
+            if (!TryConsumeIpThrottle("auth-reg-ip", maxAttempts: 10, TimeSpan.FromMinutes(15)))
+            {
+                ModelState.AddModelError(string.Empty, "Too many registration attempts from this network. Please wait before trying again.");
+                return View(model);
+            }
+
             var email = model.Email.Trim();
             var fullName = model.FullName.Trim();
             var mobile = model.Mobile.Trim();
@@ -172,6 +188,7 @@ namespace CampusOne.Controllers
                 FullName = fullName,
                 PhoneNumber = mobile,
                 IsActive = true,
+                EmailConfirmed = false,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -212,31 +229,15 @@ namespace CampusOne.Controllers
 
             try
             {
-                var existingParent = await _context.Parents
-                    .FirstOrDefaultAsync(p => p.UserId == user.Id || p.Email == email);
-
-                if (existingParent == null)
+                // Never claim or overwrite a pre-existing Parent record on unverified self-registration.
+                _context.Parents.Add(new Parent
                 {
-                    _context.Parents.Add(new Parent
-                    {
-                        FullName = fullName,
-                        Mobile = mobile,
-                        Email = email,
-                        UserId = user.Id
-                    });
-                }
-                else
-                {
-                    existingParent.UserId = user.Id;
-                    if (string.IsNullOrWhiteSpace(existingParent.FullName))
-                    {
-                        existingParent.FullName = fullName;
-                    }
-                    if (string.IsNullOrWhiteSpace(existingParent.Mobile))
-                    {
-                        existingParent.Mobile = mobile;
-                    }
-                }
+                    FullName = fullName,
+                    Mobile = mobile,
+                    Email = email,
+                    UserId = user.Id,
+                    IsActive = true
+                });
 
                 await _context.SaveChangesAsync();
             }
@@ -284,8 +285,7 @@ namespace CampusOne.Controllers
 
             if (role == "Teacher")
             {
-                var teacher = await _context.Teachers
-                    .FirstOrDefaultAsync(t => t.UserId == user.Id || t.Email == user.Email);
+                var teacher = await _portalResolver.ResolveTeacherAsync(User, activeOnly: false);
                 if (teacher != null)
                 {
                     vm.IdentifierLabel = "Employee Number";
@@ -319,12 +319,7 @@ namespace CampusOne.Controllers
             }
             else if (role == "Student")
             {
-                var student = await _context.Students
-                    .Include(s => s.AcademicClass)
-                    .Include(s => s.AcademicGroup)
-                    .Include(s => s.Section)
-                        .ThenInclude(sec => sec!.ClassTeacher)
-                    .FirstOrDefaultAsync(s => s.UserId == user.Id || s.Email == user.Email);
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: false, includeHierarchy: true);
                 if (student != null)
                 {
                     vm.IdentifierLabel = "Admission Number";
@@ -369,18 +364,7 @@ namespace CampusOne.Controllers
             }
             else if (role == "Parent")
             {
-                var parent = await _context.Parents
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                            .ThenInclude(s => s!.AcademicClass)
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                            .ThenInclude(s => s!.AcademicGroup)
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                            .ThenInclude(s => s!.Section)
-                                .ThenInclude(sec => sec!.ClassTeacher)
-                    .FirstOrDefaultAsync(p => p.UserId == user.Id || p.Email == user.Email);
+                var parent = await _portalResolver.ResolveParentAsync(User, includeChildren: true, activeParentOnly: false);
                 if (parent != null)
                 {
                     vm.IdentifierLabel = "Guardian Contact";
@@ -424,20 +408,34 @@ namespace CampusOne.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
         {
-            if (!ModelState.IsValid)
-            {
-                return View(model);
-            }
-
             var user = await _userManager.GetUserAsync(User);
             if (user == null)
             {
                 return RedirectToAction(nameof(Login));
             }
 
+            // Always read forced state from server DB rather than trusting hidden form field
+            model.IsForcedChange = user.MustChangePassword;
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
             var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
             if (!result.Succeeded)
             {
+                if (result.Errors.Any(e => string.Equals(e.Code, "PasswordMismatch", StringComparison.OrdinalIgnoreCase)))
+                {
+                    await _userManager.AccessFailedAsync(user);
+                    if (await _userManager.IsLockedOutAsync(user))
+                    {
+                        await _signInManager.SignOutAsync();
+                        TempData["ErrorMessage"] = "Your account has been temporarily locked due to multiple incorrect password attempts.";
+                        return RedirectToAction(nameof(Login));
+                    }
+                }
+
                 foreach (var error in result.Errors)
                 {
                     ModelState.AddModelError(string.Empty, error.Description);
@@ -451,6 +449,8 @@ namespace CampusOne.Controllers
                 await _userManager.UpdateAsync(user);
             }
 
+            await _userManager.SetLockoutEndDateAsync(user, null);
+            await _userManager.ResetAccessFailedCountAsync(user);
             await _signInManager.RefreshSignInAsync(user);
             TempData["SuccessMessage"] = "Your password has been updated successfully.";
             return RedirectToAction("Index", "Dashboard");
@@ -519,7 +519,7 @@ namespace CampusOne.Controllers
                     info.LoginProvider,
                     info.ProviderKey,
                     isPersistent: false,
-                    bypassTwoFactor: true);
+                    bypassTwoFactor: false);
 
                 await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
 
@@ -544,9 +544,9 @@ namespace CampusOne.Controllers
                 return RedirectToAction(nameof(Login));
             }
 
-            // 2. Validate Google-verified email claim
+            // 2. Require explicit proof that Google verified the email address (fail-closed)
             var emailVerifiedClaim = info.Principal.FindFirstValue("email_verified");
-            if (string.Equals(emailVerifiedClaim, "false", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(emailVerifiedClaim, "true", StringComparison.OrdinalIgnoreCase))
             {
                 await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
                 TempData["ErrorMessage"] = "Your Google account email address must be verified before signing in.";
@@ -624,10 +624,16 @@ namespace CampusOne.Controllers
                     return RedirectToAction(nameof(Login));
                 }
 
-                var existingParent = await _context.Parents
-                    .FirstOrDefaultAsync(p => p.UserId == newUser.Id || p.Email == email);
+                // Only attach to a pre-existing UNLINKED Parent record when Google cryptographically verified the email;
+                // never overwrite an existing UserId.
+                var normalizedEmail = email.ToLowerInvariant();
+                var unlinkedParent = await _context.Parents
+                    .FirstOrDefaultAsync(p =>
+                        p.UserId == null &&
+                        p.Email != null &&
+                        p.Email.ToLower() == normalizedEmail);
 
-                if (existingParent == null)
+                if (unlinkedParent == null)
                 {
                     _context.Parents.Add(new Parent
                     {
@@ -640,10 +646,10 @@ namespace CampusOne.Controllers
                 }
                 else
                 {
-                    existingParent.UserId = newUser.Id;
-                    if (string.IsNullOrWhiteSpace(existingParent.FullName))
+                    unlinkedParent.UserId = newUser.Id;
+                    if (string.IsNullOrWhiteSpace(unlinkedParent.FullName))
                     {
-                        existingParent.FullName = newUser.FullName;
+                        unlinkedParent.FullName = newUser.FullName;
                     }
                 }
 
@@ -860,12 +866,14 @@ namespace CampusOne.Controllers
                 return RedirectToAction(nameof(Profile));
             }
 
+            var emailVerifiedClaim = info.Principal.FindFirstValue("email_verified");
             var externalEmail = info.Principal.FindFirstValue(ClaimTypes.Email)?.Trim();
-            if (string.IsNullOrWhiteSpace(externalEmail) ||
+            if (!string.Equals(emailVerifiedClaim, "true", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(externalEmail) ||
                 !string.Equals(externalEmail, user.Email, StringComparison.OrdinalIgnoreCase))
             {
                 await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
-                TempData["ErrorMessage"] = "The selected Google account email does not match your CampusOne account email.";
+                TempData["ErrorMessage"] = "A verified Google account email matching your CampusOne account email is required.";
                 return RedirectToAction(nameof(Profile));
             }
 
@@ -1032,81 +1040,7 @@ namespace CampusOne.Controllers
             return View(model);
         }
 
-        [HttpGet]
-        [AllowAnonymous]
-        public IActionResult ResetPassword(string? code = null, string? email = null)
-        {
-            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(email))
-            {
-                ViewData["InvalidLink"] = true;
-                return View(new ResetPasswordViewModel());
-            }
-
-            return View(new ResetPasswordViewModel
-            {
-                Code = code,
-                Email = email.Trim()
-            });
-        }
-
-        [HttpPost]
-        [AllowAnonymous]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
-        {
-            if (!ModelState.IsValid)
-            {
-                return View(model);
-            }
-
-            string decodedToken;
-            try
-            {
-                decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Code));
-            }
-            catch (FormatException)
-            {
-                ModelState.AddModelError(string.Empty, "This password reset link is invalid or corrupted. Please request a new password reset.");
-                return View(model);
-            }
-
-            var email = model.Email.Trim();
-            var user = await _userManager.FindByEmailAsync(email);
-            if (user == null || !user.IsActive)
-            {
-                // Identical error message avoids revealing account status or existence.
-                ModelState.AddModelError(string.Empty, "This password reset link is invalid or has expired. Please request a new password reset.");
-                return View(model);
-            }
-
-            var result = await _userManager.ResetPasswordAsync(user, decodedToken, model.Password);
-            if (result.Succeeded)
-            {
-                if (user.MustChangePassword)
-                {
-                    user.MustChangePassword = false;
-                    await _userManager.UpdateAsync(user);
-                }
-
-                _logger.LogInformation("Password reset completed successfully for user {UserId}.", user.Id);
-                TempData["SuccessMessage"] = "Your password has been reset successfully. Please sign in with your new password.";
-                return RedirectToAction(nameof(Login));
-            }
-
-            foreach (var error in result.Errors)
-            {
-                if (string.Equals(error.Code, "InvalidToken", StringComparison.OrdinalIgnoreCase))
-                {
-                    ModelState.AddModelError(string.Empty, "This password reset link is invalid or has expired. Please request a new password reset.");
-                }
-                else
-                {
-                    ModelState.AddModelError(string.Empty, error.Description);
-                }
-            }
-
-            return View(model);
-        }
+        // Legacy email-token ResetPassword removed — password recovery uses Admin-assisted single-use codes (/Account/ResetWithCode).
 
         // =====================================
         // LOGOUT - POST
@@ -1130,6 +1064,43 @@ namespace CampusOne.Controllers
         public IActionResult AccessDenied()
         {
             return View();
+        }
+
+        private bool TryConsumeIpThrottle(string prefix, int maxAttempts, TimeSpan window)
+        {
+            var ip = HttpContext?.Connection.RemoteIpAddress?.ToString();
+            var key = $"{prefix}:{(string.IsNullOrWhiteSpace(ip) ? "unknown" : ip.Trim())}";
+            var now = DateTimeOffset.UtcNow;
+
+            var state = _cache.GetOrCreate(key, entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = window;
+                entry.Size = 1;
+                return new IpThrottleState { WindowStart = now, Count = 0 };
+            })!;
+
+            lock (state)
+            {
+                if (now - state.WindowStart >= window)
+                {
+                    state.WindowStart = now;
+                    state.Count = 0;
+                }
+
+                if (state.Count >= maxAttempts)
+                {
+                    return false;
+                }
+
+                state.Count++;
+                return true;
+            }
+        }
+
+        private sealed class IpThrottleState
+        {
+            public DateTimeOffset WindowStart { get; set; }
+            public int Count { get; set; }
         }
     }
 }

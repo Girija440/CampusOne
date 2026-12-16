@@ -216,8 +216,8 @@ namespace CampusOne.Data
         {
             if (role == "Parent")
             {
-                var exists = await context.Parents.AnyAsync(p => p.UserId == user.Id || p.Email == user.Email);
-                if (!exists)
+                var existingParent = await context.Parents.FirstOrDefaultAsync(p => p.UserId == user.Id || p.Email == user.Email);
+                if (existingParent == null)
                 {
                     context.Parents.Add(new Parent
                     {
@@ -228,11 +228,16 @@ namespace CampusOne.Data
                     });
                     await context.SaveChangesAsync();
                 }
+                else if (string.IsNullOrWhiteSpace(existingParent.UserId))
+                {
+                    existingParent.UserId = user.Id;
+                    await context.SaveChangesAsync();
+                }
             }
             else if (role == "Teacher")
             {
-                var exists = await context.Teachers.AnyAsync(t => t.UserId == user.Id || t.Email == user.Email);
-                if (!exists)
+                var existingTeacher = await context.Teachers.FirstOrDefaultAsync(t => t.UserId == user.Id || t.Email == user.Email);
+                if (existingTeacher == null)
                 {
                     context.Teachers.Add(new Teacher
                     {
@@ -247,11 +252,16 @@ namespace CampusOne.Data
                     });
                     await context.SaveChangesAsync();
                 }
+                else if (string.IsNullOrWhiteSpace(existingTeacher.UserId))
+                {
+                    existingTeacher.UserId = user.Id;
+                    await context.SaveChangesAsync();
+                }
             }
             else if (role == "Student")
             {
-                var exists = await context.Students.AnyAsync(s => s.UserId == user.Id || (user.Email != null && s.Email == user.Email));
-                if (!exists)
+                var existingStudent = await context.Students.FirstOrDefaultAsync(s => s.UserId == user.Id || (user.Email != null && s.Email == user.Email));
+                if (existingStudent == null)
                 {
                     var firstClass = await context.AcademicClasses
                         .Where(c => c.IsActive)
@@ -297,6 +307,11 @@ namespace CampusOne.Data
                         });
                         await context.SaveChangesAsync();
                     }
+                }
+                else if (string.IsNullOrWhiteSpace(existingStudent.UserId))
+                {
+                    existingStudent.UserId = user.Id;
+                    await context.SaveChangesAsync();
                 }
             }
         }

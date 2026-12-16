@@ -14,15 +14,18 @@ namespace CampusOne.Controllers
     public class ReportController : Controller
     {
         private readonly IReportService _reportService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public ReportController(
             IReportService reportService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _reportService = reportService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
@@ -169,37 +172,39 @@ namespace CampusOne.Controllers
                 .ToListAsync();
 
             var classQuery = _context.AcademicClasses.Where(c => c.IsActive);
+            TeacherScope? teacherScope = null;
+
             if (role == "Teacher")
             {
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || (email != null && t.Email == email));
-                var classIds = teacher == null
-                    ? new List<int>()
-                    : await _context.TeacherAssignments.Where(ta => ta.TeacherId == teacher.Id).Select(ta => ta.AcademicClassId)
-                        .Union(_context.Timetables.Where(t => t.TeacherId == teacher.Id).Select(t => t.AcademicClassId))
-                        .Union(_context.Sections.Where(s => s.ClassTeacherId == teacher.Id).Select(s => s.AcademicClassId))
-                        .Distinct()
-                        .ToListAsync();
+                teacherScope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                var classIds = teacherScope?.ClassIds ?? new HashSet<int>();
                 classQuery = classQuery.Where(c => classIds.Contains(c.Id));
             }
             else if (role is "Student" or "Parent")
             {
                 ViewBag.Classes = Array.Empty<AcademicClass>();
                 ViewBag.Sections = Array.Empty<Section>();
-                ViewBag.Subjects = await _context.Subjects.Include(s => s.AcademicClass).Where(s => s.IsActive).OrderBy(s => s.Name).ToListAsync();
 
-                if (role == "Parent")
+                var childClassIds = new HashSet<int>();
+                if (role == "Student")
                 {
-                    var parent = await _context.Parents
-                        .Include(p => p.StudentParents)
-                            .ThenInclude(sp => sp.Student)
-                                .ThenInclude(s => s!.AcademicClass)
-                        .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-                    ViewBag.ParentChildren = parent?.StudentParents
-                        .Where(sp => sp.Student != null && sp.Student.IsActive)
-                        .Select(sp => sp.Student!)
-                        .OrderBy(s => s.FirstName)
-                        .ToList() ?? new List<Student>();
+                    var st = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
+                    if (st != null) childClassIds.Add(st.AcademicClassId);
                 }
+                else
+                {
+                    var children = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
+                    foreach (var c in children) childClassIds.Add(c.AcademicClassId);
+                    ViewBag.ParentChildren = children;
+                }
+
+                ViewBag.Subjects = childClassIds.Count == 0
+                    ? new List<Subject>()
+                    : await _context.Subjects
+                        .Include(s => s.AcademicClass)
+                        .Where(s => s.IsActive && childClassIds.Contains(s.AcademicClassId))
+                        .OrderBy(s => s.Name)
+                        .ToListAsync();
                 return;
             }
 
@@ -210,12 +215,16 @@ namespace CampusOne.Controllers
             var allowedIds = classes.Select(c => c.Id).ToList();
 
             ViewBag.Classes = classes;
-            ViewBag.Sections = await _context.Sections
+            var candidateSections = await _context.Sections
                 .Include(s => s.AcademicClass)
                 .Where(s => s.IsActive && allowedIds.Contains(s.AcademicClassId))
                 .OrderBy(s => s.AcademicClass!.DisplayOrder)
                 .ThenBy(s => s.Name)
                 .ToListAsync();
+            ViewBag.Sections = teacherScope == null
+                ? candidateSections
+                : candidateSections.Where(s => teacherScope.CoversSection(s.AcademicClassId, s.Id)).ToList();
+
             ViewBag.Subjects = await _context.Subjects
                 .Include(s => s.AcademicClass)
                 .Where(s => s.IsActive && allowedIds.Contains(s.AcademicClassId))

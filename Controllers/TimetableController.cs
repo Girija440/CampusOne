@@ -13,8 +13,8 @@ namespace CampusOne.Controllers
     public class TimetableController : Controller
     {
         private readonly ITimetableService _timetableService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
-        private readonly UserManager<ApplicationUser> _userManager;
 
         private static readonly string[] DaysOrder =
         {
@@ -23,12 +23,12 @@ namespace CampusOne.Controllers
 
         public TimetableController(
             ITimetableService timetableService,
-            ApplicationDbContext context,
-            UserManager<ApplicationUser> userManager)
+            IPortalUserResolver portalResolver,
+            ApplicationDbContext context)
         {
             _timetableService = timetableService;
+            _portalResolver = portalResolver;
             _context = context;
-            _userManager = userManager;
         }
 
         [HttpGet]
@@ -67,9 +67,7 @@ namespace CampusOne.Controllers
             }
             else if (User.IsInRole("Teacher"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
+                var teacher = await _portalResolver.ResolveTeacherAsync(User, activeOnly: true);
                 ViewBag.CurrentTeacher = teacher;
                 filtered = teacher == null
                     ? Array.Empty<Timetable>()
@@ -77,13 +75,7 @@ namespace CampusOne.Controllers
             }
             else if (User.IsInRole("Student"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var student = await _context.Students
-                    .Include(s => s.AcademicClass)
-                    .Include(s => s.Section)
-                    .Include(s => s.AcademicGroup)
-                    .FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: true);
                 ViewBag.CurrentStudent = student;
                 filtered = student == null
                     ? Array.Empty<Timetable>()
@@ -93,22 +85,7 @@ namespace CampusOne.Controllers
             }
             else
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var parent = await _context.Parents
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                            .ThenInclude(s => s!.AcademicClass)
-                    .Include(p => p.StudentParents)
-                        .ThenInclude(sp => sp.Student)
-                            .ThenInclude(s => s!.Section)
-                    .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-
-                var allChildren = parent?.StudentParents
-                    .Where(sp => sp.Student != null && sp.Student.IsActive)
-                    .Select(sp => sp.Student!)
-                    .OrderBy(s => s.FirstName)
-                    .ToList() ?? new List<Student>();
+                var allChildren = await _portalResolver.ResolveParentChildrenAsync(User, activeOnly: true);
 
                 ViewBag.ParentChildren = allChildren;
                 var scopedChildren = allChildren;

@@ -14,17 +14,20 @@ namespace CampusOne.Controllers
     {
         private readonly IAttendanceService _attendanceService;
         private readonly INotificationService _notificationService;
+        private readonly IPortalUserResolver _portalResolver;
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
         public AttendanceController(
             IAttendanceService attendanceService,
             INotificationService notificationService,
+            IPortalUserResolver portalResolver,
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager)
         {
             _attendanceService = attendanceService;
             _notificationService = notificationService;
+            _portalResolver = portalResolver;
             _context = context;
             _userManager = userManager;
         }
@@ -73,8 +76,21 @@ namespace CampusOne.Controllers
             }
             else if (User.IsInRole("Teacher"))
             {
-                var classIds = await GetTeacherClassIdsAsync();
-                query = query.Where(a => a.Student != null && classIds.Contains(a.Student.AcademicClassId));
+                var scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                var classIds = scope?.ClassIds ?? new HashSet<int>();
+                var allowedStudents = (await _context.Students
+                    .Where(s => s.IsActive && classIds.Contains(s.AcademicClassId))
+                    .Select(s => new { s.Id, s.AcademicClassId, s.AcademicGroupId, s.SectionId })
+                    .ToListAsync())
+                    .Where(s => scope != null && (
+                        scope.GroupSectionPairs.Contains((s.AcademicClassId, null, null))
+                        || scope.GroupSectionPairs.Contains((s.AcademicClassId, s.AcademicGroupId, null))
+                        || (s.SectionId.HasValue && (scope.SectionPairs.Contains((s.AcademicClassId, s.SectionId.Value))
+                            || scope.GroupSectionPairs.Contains((s.AcademicClassId, s.AcademicGroupId, s.SectionId.Value))))))
+                    .Select(s => s.Id)
+                    .ToHashSet();
+
+                query = query.Where(a => allowedStudents.Contains(a.StudentId));
                 if (date.HasValue)
                     query = query.Where(a => a.AttendanceDate.Date == selectedDate);
                 if (academicClassId.HasValue && academicClassId.Value > 0)
@@ -87,31 +103,27 @@ namespace CampusOne.Controllers
                     .OrderBy(c => c.DisplayOrder == 0 ? int.MaxValue : c.DisplayOrder)
                     .ThenBy(c => c.Name)
                     .ToListAsync();
-                ViewBag.Sections = await _context.Sections
+                var allSections = await _context.Sections
                     .Include(s => s.AcademicClass)
                     .Include(s => s.AcademicGroup)
                     .Where(s => s.IsActive && classIds.Contains(s.AcademicClassId))
                     .OrderBy(s => s.AcademicClass!.DisplayOrder)
                     .ThenBy(s => s.Name)
                     .ToListAsync();
+                ViewBag.Sections = scope == null
+                    ? new List<Section>()
+                    : allSections.Where(s => scope.CoversSection(s.AcademicClassId, s.Id)).ToList();
             }
             else if (User.IsInRole("Student"))
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId || (email != null && s.Email == email));
+                var student = await _portalResolver.ResolveStudentAsync(User, activeOnly: true, includeHierarchy: false);
                 query = student == null
                     ? query.Where(a => false)
                     : query.Where(a => a.StudentId == student.Id);
             }
             else
             {
-                var userId = _userManager.GetUserId(User);
-                var email = User.Identity?.Name;
-                var parent = await _context.Parents
-                    .Include(p => p.StudentParents)
-                    .FirstOrDefaultAsync(p => p.UserId == userId || (email != null && p.Email == email));
-                var childIds = parent?.StudentParents.Select(sp => sp.StudentId).ToList() ?? new List<int>();
+                var childIds = await _portalResolver.ResolveAccessibleStudentIdsAsync(User, activeOnly: true);
                 if (studentId.HasValue && childIds.Contains(studentId.Value))
                     query = query.Where(a => a.StudentId == studentId.Value);
                 else
@@ -141,7 +153,8 @@ namespace CampusOne.Controllers
         {
             var selectedDate = date?.Date ?? DateTime.Today;
             var isAdmin = User.IsInRole("Admin");
-            var allowedClassIds = isAdmin ? new List<int>() : await GetTeacherClassIdsAsync();
+            var scope = isAdmin ? null : await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+            var allowedClassIds = scope?.ClassIds ?? new HashSet<int>();
 
             ViewBag.Classes = isAdmin
                 ? await _context.AcademicClasses
@@ -154,21 +167,18 @@ namespace CampusOne.Controllers
                     .OrderBy(c => c.DisplayOrder == 0 ? int.MaxValue : c.DisplayOrder)
                     .ThenBy(c => c.Name)
                     .ToListAsync();
+
+            var activeSections = await _context.Sections
+                .Include(s => s.AcademicClass)
+                .Include(s => s.AcademicGroup)
+                .Where(s => s.IsActive && (isAdmin || allowedClassIds.Contains(s.AcademicClassId)))
+                .OrderBy(s => s.AcademicClass!.DisplayOrder)
+                .ThenBy(s => s.Name)
+                .ToListAsync();
+
             ViewBag.Sections = isAdmin
-                ? await _context.Sections
-                    .Include(s => s.AcademicClass)
-                    .Include(s => s.AcademicGroup)
-                    .Where(s => s.IsActive)
-                    .OrderBy(s => s.AcademicClass!.DisplayOrder)
-                    .ThenBy(s => s.Name)
-                    .ToListAsync()
-                : await _context.Sections
-                    .Include(s => s.AcademicClass)
-                    .Include(s => s.AcademicGroup)
-                    .Where(s => s.IsActive && allowedClassIds.Contains(s.AcademicClassId))
-                    .OrderBy(s => s.AcademicClass!.DisplayOrder)
-                    .ThenBy(s => s.Name)
-                    .ToListAsync();
+                ? activeSections
+                : (scope == null ? new List<Section>() : activeSections.Where(s => scope.CoversSection(s.AcademicClassId, s.Id)).ToList());
 
             var vm = new AttendanceViewModel
             {
@@ -179,7 +189,18 @@ namespace CampusOne.Controllers
 
             if (academicClassId.HasValue && academicClassId.Value > 0)
             {
-                if (!isAdmin && !allowedClassIds.Contains(academicClassId.Value))
+                if (sectionId.HasValue && sectionId.Value > 0)
+                {
+                    var validSection = await _context.Sections
+                        .AnyAsync(s => s.Id == sectionId.Value && s.AcademicClassId == academicClassId.Value && s.IsActive);
+                    if (!validSection)
+                    {
+                        TempData["ErrorMessage"] = "Selected section does not belong to the chosen standard.";
+                        return View(vm);
+                    }
+                }
+
+                if (!isAdmin && (scope == null || !scope.CoversSection(academicClassId.Value, sectionId is > 0 ? sectionId : null)))
                 {
                     return Forbid();
                 }
@@ -191,7 +212,11 @@ namespace CampusOne.Controllers
                     studentsQuery = studentsQuery.Where(s => s.SectionId == sectionId.Value);
                 }
 
-                var students = await studentsQuery.OrderBy(s => s.FirstName).ToListAsync();
+                var candidateStudents = await studentsQuery.OrderBy(s => s.FirstName).ToListAsync();
+                var students = isAdmin
+                    ? candidateStudents
+                    : candidateStudents.Where(s => scope!.CoversStudent(s)).ToList();
+
                 var studentIds = students.Select(s => s.Id).ToList();
                 var existing = await _context.Attendances
                     .Where(a => a.AttendanceDate.Date == selectedDate && studentIds.Contains(a.StudentId))
@@ -225,31 +250,91 @@ namespace CampusOne.Controllers
             string[] statuses,
             string?[] remarks)
         {
-            if (!User.IsInRole("Admin"))
+            var isAdmin = User.IsInRole("Admin");
+            TeacherScope? scope = null;
+
+            if (academicClassId <= 0)
             {
-                var allowedClassIds = await GetTeacherClassIdsAsync();
-                if (!allowedClassIds.Contains(academicClassId)) return Forbid();
+                TempData["ErrorMessage"] = "Please select a valid standard.";
+                return RedirectToAction(nameof(Mark), new { date = attendanceDate.ToString("yyyy-MM-dd") });
             }
 
-            if (studentIds.Length == 0 || studentIds.Length != statuses.Length)
+            if (sectionId > 0)
             {
-                TempData["ErrorMessage"] = "No students selected to mark attendance.";
+                var sectionValid = await _context.Sections
+                    .AnyAsync(s => s.Id == sectionId && s.AcademicClassId == academicClassId && s.IsActive);
+                if (!sectionValid)
+                {
+                    return Forbid();
+                }
+            }
+
+            if (!isAdmin)
+            {
+                scope = await _portalResolver.ResolveCurrentTeacherScopeAsync(User);
+                if (scope == null || !scope.CoversSection(academicClassId, sectionId > 0 ? sectionId : null))
+                {
+                    return Forbid();
+                }
+            }
+
+            if (studentIds == null || statuses == null || studentIds.Length == 0 || studentIds.Length != statuses.Length)
+            {
+                TempData["ErrorMessage"] = "No valid students selected to mark attendance.";
                 return RedirectToAction(nameof(Mark), new { date = attendanceDate.ToString("yyyy-MM-dd"), academicClassId, sectionId });
             }
 
             var targetDate = attendanceDate.Date;
-            var markerId = _userManager.GetUserId(User);
-            var allowedStatuses = new[] { "Present", "Absent", "Late", "Excused" };
+            if (targetDate > DateTime.Today.AddDays(1) || targetDate < DateTime.Today.AddYears(-2))
+            {
+                TempData["ErrorMessage"] = "Attendance date is outside the permitted academic range.";
+                return RedirectToAction(nameof(Mark), new { academicClassId, sectionId });
+            }
+
+            if (studentIds.Distinct().Count() != studentIds.Length)
+            {
+                TempData["ErrorMessage"] = "Duplicate student entries are not permitted in a single attendance submission.";
+                return RedirectToAction(nameof(Mark), new { date = targetDate.ToString("yyyy-MM-dd"), academicClassId, sectionId });
+            }
+
+            var allowedStatuses = new HashSet<string>(StringComparer.Ordinal) { "Present", "Absent", "Late", "Excused" };
+            if (statuses.Any(s => string.IsNullOrWhiteSpace(s) || !allowedStatuses.Contains(s)))
+            {
+                TempData["ErrorMessage"] = "Submitted attendance contains an invalid status value.";
+                return RedirectToAction(nameof(Mark), new { date = targetDate.ToString("yyyy-MM-dd"), academicClassId, sectionId });
+            }
+
+            // Strictly validate every submitted StudentId belongs to the chosen class/section and teacher scope
+            var validStudentEntities = await _context.Students
+                .Where(s => s.IsActive &&
+                            s.AcademicClassId == academicClassId &&
+                            (sectionId <= 0 || s.SectionId == sectionId) &&
+                            studentIds.Contains(s.Id))
+                .ToListAsync();
+
+            var validIds = isAdmin
+                ? validStudentEntities.Select(s => s.Id).ToHashSet()
+                : validStudentEntities.Where(s => scope!.CoversStudent(s)).Select(s => s.Id).ToHashSet();
+
+            if (validIds.Count != studentIds.Length)
+            {
+                return Forbid();
+            }
+
+            var markerId = _portalResolver.GetUserId(User);
+            var changedFlaggedIds = new List<(int StudentId, string Status)>();
 
             await using var transaction = await _context.Database.BeginTransactionAsync();
             for (int i = 0; i < studentIds.Length; i++)
             {
                 var sid = studentIds[i];
-                var status = allowedStatuses.Contains(statuses[i]) ? statuses[i] : "Present";
+                var status = statuses[i];
                 var note = remarks != null && i < remarks.Length ? remarks[i]?.Trim() : null;
 
                 var existing = await _context.Attendances
                     .FirstOrDefaultAsync(a => a.StudentId == sid && a.AttendanceDate.Date == targetDate);
+
+                var statusChanged = existing == null || !string.Equals(existing.Status, status, StringComparison.Ordinal);
 
                 if (existing == null)
                 {
@@ -269,31 +354,26 @@ namespace CampusOne.Controllers
                     existing.Remarks = string.IsNullOrWhiteSpace(note) ? null : note;
                     existing.MarkedByUserId = markerId;
                 }
+
+                if (statusChanged && (status is "Absent" or "Late"))
+                {
+                    changedFlaggedIds.Add((sid, status));
+                }
             }
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var flaggedIds = new List<(int StudentId, string Status)>();
-            for (int i = 0; i < studentIds.Length; i++)
+            if (changedFlaggedIds.Any())
             {
-                var stStatus = allowedStatuses.Contains(statuses[i]) ? statuses[i] : "Present";
-                if (stStatus is "Absent" or "Late")
-                {
-                    flaggedIds.Add((studentIds[i], stStatus));
-                }
-            }
-
-            if (flaggedIds.Any())
-            {
-                var lookupIds = flaggedIds.Select(x => x.StudentId).Distinct().ToList();
+                var lookupIds = changedFlaggedIds.Select(x => x.StudentId).Distinct().ToList();
                 var flaggedStudents = await _context.Students
                     .Include(s => s.StudentParents)
                         .ThenInclude(sp => sp.Parent)
                     .Where(s => lookupIds.Contains(s.Id))
                     .ToListAsync();
 
-                foreach (var entry in flaggedIds)
+                foreach (var entry in changedFlaggedIds)
                 {
                     var st = flaggedStudents.FirstOrDefault(s => s.Id == entry.StudentId);
                     if (st == null) continue;
@@ -317,34 +397,6 @@ namespace CampusOne.Controllers
 
             TempData["SuccessMessage"] = $"Attendance saved for {studentIds.Length} student(s) on {targetDate:dd MMM yyyy}.";
             return RedirectToAction(nameof(Index), new { date = targetDate.ToString("yyyy-MM-dd"), academicClassId, sectionId });
-        }
-
-        private async Task<List<int>> GetTeacherClassIdsAsync()
-        {
-            var userId = _userManager.GetUserId(User);
-            var email = User.Identity?.Name;
-            var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId || t.Email == email);
-            if (teacher == null) return new List<int>();
-
-            var classTeacherClassIds = await _context.Sections
-                .Where(s => s.ClassTeacherId == teacher.Id && s.IsActive)
-                .Select(s => s.AcademicClassId)
-                .Distinct()
-                .ToListAsync();
-
-            var assigned = await _context.TeacherAssignments
-                .Where(ta => ta.TeacherId == teacher.Id)
-                .Select(ta => ta.AcademicClassId)
-                .Distinct()
-                .ToListAsync();
-
-            var timetable = await _context.Timetables
-                .Where(t => t.TeacherId == teacher.Id)
-                .Select(t => t.AcademicClassId)
-                .Distinct()
-                .ToListAsync();
-
-            return classTeacherClassIds.Union(assigned).Union(timetable).Distinct().ToList();
         }
     }
 }
